@@ -13,8 +13,10 @@ void CaptureObjective::configure(const level::ControlPoint& point){
 }
 void CaptureObjective::reset(){team=flagTeam=source.team;flagHeight=team?1.f:0.f;us=mec=0;}
 bool CaptureObjective::inside(Vec3f p)const{auto d=p-source.position;return d.x*d.x+d.z*d.z<=source.radius*source.radius;}
-void CaptureObjective::advance(float dt,Vec3f playerFeet,bool alive,const std::vector<Enemy>& actors){
-    if(!std::isfinite(dt)||dt<=0)return;dt=std::min(dt,.05f);us=alive&&inside(playerFeet)?1:0;mec=0;
+void CaptureObjective::advance(float dt,Vec3f playerFeet,bool alive,const std::vector<Enemy>& actors,int playerTeam){
+    if(!std::isfinite(dt)||dt<=0)return;dt=std::min(dt,.05f);
+    us=0;mec=0;
+    if(alive&&inside(playerFeet)){if(playerTeam==1)++mec;else ++us;}
     for(const auto& e:actors)if(e.health>0&&inside(e.feet)){if(e.team==2)++us;else ++mec;}
     if(source.unableToChangeTeam)return;
     int advantage=us-mec,attacker=advantage>0?2:advantage<0?1:0;
@@ -108,25 +110,26 @@ void ConquestRound::playerDown(){
     if(deathPending || winningTeam)return;
     deathPending=true;spawnWait=rules.spawnSeconds;downWait=rules.manDownSeconds;
 }
-void ConquestRound::voluntaryDeath(){
+void ConquestRound::voluntaryDeath(int playerTeam){
     if(!active || winningTeam || deathPending)return;
-    death(2);spawnWait=rules.spawnSeconds;downWait=0;
+    death(playerTeam==1?1:2);spawnWait=rules.spawnSeconds;downWait=0;
 }
 bool ConquestRound::playerRevived(){
     if(!playerRecoverable())return false;
     deathPending=false;spawnWait=downWait=0;
     return true;
 }
-void ConquestRound::advance(float dt,Vec3f feet,bool deployed,const std::vector<Enemy>& actors,RoundScores* scores){
+void ConquestRound::advance(float dt,Vec3f feet,bool deployed,const std::vector<Enemy>& actors,RoundScores* scores,int playerTeam){
+    const int pTeam=(playerTeam==1)?1:2;
     if(!active || winningTeam || !std::isfinite(dt) || dt<=0)return;
     ++clockTick;
     spawnWait=std::max(0.,spawnWait-dt);downWait=std::max(0.,downWait-dt);
-    if(deathPending && downWait<=1e-6){downWait=0;deathPending=false;death(2);if(scores)scores->death(0);}
+    if(deathPending && downWait<=1e-6){downWait=0;deathPending=false;death(pTeam);if(scores)scores->death(0);}
     if(winningTeam)return;
     double area[3]{};
     for(auto& cp:points){
         int previous=cp.owner();
-        cp.advance(dt,feet,deployed,actors);
+        cp.advance(dt,feet,deployed,actors,pTeam);
         int team=cp.owner();
         if(scores)scores->observeFlag(cp,previous,deployed,feet,actors,clockTick);
         if(previous!=team){
@@ -137,7 +140,8 @@ void ConquestRound::advance(float dt,Vec3f feet,bool deployed,const std::vector<
     }
     // gpm_cq updates the rates on a change of ownership or the last finalised
     // death. A soldier going critically wounded does not by itself change them.
-    bool living[3]{false,false,deployed};
+    bool living[3]{false,false,false};
+    living[pTeam]=deployed;
     for(const auto& actor:actors)
         if(actor.health>0 && (actor.team==1 || actor.team==2))living[actor.team]=true;
     for(int team:{1,2}){

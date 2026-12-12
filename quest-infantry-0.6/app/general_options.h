@@ -29,4 +29,7 @@ struct GeneralOptions {
     float hudOpacity()const{return float(1-values[0]);}
     float minimapOpacity()const{return float(1-values[1]);}
     float mapIconOpacity()const{return float(1-values[2]);}
+    float botSkill()const{return float(std::clamp(values[10],0.,1.));}
+    int maxBots()const{return int(std::clamp(values[11],0.,63.));}
+    bool maxBotsIncludeHumans()const{return values[12]!=0;}
 };

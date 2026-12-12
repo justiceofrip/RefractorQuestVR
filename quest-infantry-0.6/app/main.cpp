@@ -688,7 +688,8 @@ struct App{
   std::uintptr_t trackedWeapon=0;
   const auto firingOrigin=slotOrigin;
   bool firearmLaunched=false;
-  if(world&&focused&&resumed&&headValid&&handValid[1]&&aimValid[1]&&!menuActive()&&!world->inVehicle()){
+  const bool canUsePersonalWeapon=world&&(!world->inVehicle()||world->personalWeaponSeat());
+  if(canUsePersonalWeapon&&focused&&resumed&&headValid&&handValid[1]&&aimValid[1]&&!menuActive()){
    const auto& hand=handWorld[1];const auto aim=worldPose(aimLocal[1]);
    const bool leftTracked=handValid[0]&&aimValid[0];
    const auto leftAim=leftTracked?worldPose(aimLocal[0]):identity();
@@ -709,8 +710,12 @@ struct App{
        equipped.manualRefill(false,priorAmmo,priorReserves);
    const auto reloadFeedback=manualReload.takeFeedback();
    if(inventoryAccepted){
-    if(reloadFeedback.cue!=QuestManualReload::Cue::None)
-     audio.playHeld(magazineSounds.at(equipped.definition.name)[reloadFeedback.cue==QuestManualReload::Cue::Insert?1:0]);
+    if(reloadFeedback.cue!=QuestManualReload::Cue::None){
+     auto sndIt=magazineSounds.find(equipped.definition.name);
+     if(sndIt==magazineSounds.end()&&!magazineSounds.empty())sndIt=magazineSounds.begin();
+     if(sndIt!=magazineSounds.end())
+      audio.playHeld(sndIt->second[reloadFeedback.cue==QuestManualReload::Cue::Insert?1:0]);
+    }
     if(reloadFeedback.milliseconds)pulseHand(0,reloadFeedback.strength,reloadFeedback.milliseconds,2);
    }
    const auto source=heldVisual.muzzleOffset(world->weapon().definition);
@@ -740,6 +745,12 @@ struct App{
   }else if(world&&world->inVehicle()&&focused&&resumed&&headValid&&!menuActive()){
    manualReload.cancel();
    heldVisual.reset();
+   const auto aimPose=worldPose(head.pose);
+   const auto aimFwd=rotate(aimPose.orientation,{0,0,-1});
+   if(world->fireVehicleWeapon(fire&&!gesture.suppressStickActions,
+        {aimPose.position.x,aimPose.position.y,aimPose.position.z},{aimFwd.x,aimFwd.y,aimFwd.z})){
+    if(preferences.fireHaptics){for(int h=0;h<2;++h)if(handValid[h])pulseHand(h,.65f,45,0);}
+   }
    auto frame=world->advanceWeapon(dt,false,false,{},{},{});
    playImpacts(frame.impacts,worldPose(head.pose));
   }else if(world){manualReload.cancel();heldVisual.reset();world->pauseWeapon();if(audioFocused&&ui!=Ui::Deployment){audio.silence();audioFocused=false;}}

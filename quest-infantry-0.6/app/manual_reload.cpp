@@ -18,13 +18,12 @@ static_assert(std::size(reloadWeapons)==std::size(reloadContacts));
 enum class PartPhase { Installed, Removed, Ejecting, AtWaist, InHand };
 
 const ReloadWeaponProfile* detachableMagazine(const WeaponDefinition& item){
-    // These selectable models use the ordinary detachable-magazine sequence in r194.
-    // Belt, loose-round and bolt-action profiles have separate PC interaction states.
-    constexpr std::string_view supported[]={
-#include "pcvr/DetachableMagazineModels.inl"
-    };
-    if(std::find(std::begin(supported),std::end(supported),item.name)==std::end(supported))return nullptr;
-    return FindReloadWeapon(item.name.c_str());
+    // Support all detachable-magazine firearms present in ReloadProfiles.inl
+    // (skipping loose-round shotguns / tube-fed weapons with reloadAmount > 0).
+    if(item.kind!=ItemKind::Gun || item.reloadAmount>0)return nullptr;
+    const auto* profile=FindReloadWeapon(item.name.c_str());
+    if(!profile || profile->magazineBone==0)return nullptr;
+    return profile;
 }
 
 Mat waistPart(const HandTargets& target, Vec meshCenter){

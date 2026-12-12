@@ -1,5 +1,6 @@
 #include <sstream>
 #include "weapon_state.h"
+#include "combat_systems.h"
 #include "particle_template_read.h"
 #include "obf2/game/object_template.h"
 #include "obf2/vfs/filesystem.h"
@@ -313,18 +314,8 @@ WeaponDefinition loadItemDefinition(const obf2::game::Registry& registry,obf2::F
     d.hud.showClips=number("weaponhud","showclips",1)!=0;
     d.hud.hasMag=number("weaponhud","hasmag",1)!=0;
     d.hud.hasFireRate=number("weaponhud","hasfirerate",1)!=0;
-    if(name=="kni_knife")d.kind=ItemKind::Knife;
-    else if(name=="ushgr_m67")d.kind=ItemKind::Grenade;
-    else if(name=="hgr_smoke")d.kind=ItemKind::Smoke;
-    else if(name=="usatp_predator")d.kind=ItemKind::Rocket;
-    else if(name=="usrgl_m203")d.kind=ItemKind::Launcher;
-    else if(name=="usmin_claymore")d.kind=ItemKind::Claymore;
-    else if(name=="at_mine")d.kind=ItemKind::Mine;
-    else if(name=="c4_explosives")d.kind=ItemKind::C4;
-    else if(name=="medikit")d.kind=ItemKind::Medkit;
-    else if(name=="ammokit")d.kind=ItemKind::Ammokit;
-    else if(name=="defibrillator")d.kind=ItemKind::Defibrillator;
-    else if(name=="wrench")d.kind=ItemKind::Wrench;
+    auto* projectile=registry.find(d.projectile);if(!projectile)throw std::runtime_error("Projectile missing for "+name);
+    d.kind=refractor::classifyItemKind(name,gun,projectile);
     // Native serialization omits RPM when it is 600: BF2.exe 0x620D0E
     // reads FireCompTemplate +0x38 and compares with 0x258 at 0x620D11.
     d.rpm=number("fire","roundsperminute",600);d.reloadSeconds=number("ammo","reloadtime",0);
@@ -344,7 +335,6 @@ WeaponDefinition loadItemDefinition(const obf2::game::Registry& registry,obf2::F
     d.muzzle={0,0,.15f};
     if(auto* p=property(*gun,"fire","projectilestartposition")){if(auto v=p->asVec3())d.muzzle={v->x,v->y,v->z};}
     for(const auto& child:gun->children)if(child.name.starts_with("e_muzz")&&child.hasPosition){d.muzzle={child.position.x,child.position.y,child.position.z};break;}
-    auto* projectile=registry.find(d.projectile);if(!projectile)throw std::runtime_error("Projectile missing for "+name);
     d.damage=projectile->number("damage").value_or(0);
     d.gravityModifier=projectile->number("gravityModifier").value_or(0);
     d.projectileMaterial=int(projectile->number("material").value_or(-1));

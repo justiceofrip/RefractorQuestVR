@@ -7,7 +7,7 @@ class CaptureObjective {
 public:
     void configure(const obf2::level::ControlPoint& source);
     void reset();
-    void advance(float elapsed,obf2::Vec3f playerFeet,bool playerAlive,const std::vector<Enemy>& enemies);
+    void advance(float elapsed,obf2::Vec3f playerFeet,bool playerAlive,const std::vector<Enemy>& enemies,int playerTeam=2);
     const obf2::level::ControlPoint& definition()const{return source;}
     int owner()const{return team;}
     int flagOwner()const{return flagTeam;}
@@ -36,13 +36,13 @@ public:
     void configure(const obf2::level::GameplayObjects& gameplay,RoundRules settings);
     void start();
     void stop(){active=false;winningTeam=0;}
-    void advance(float dt,obf2::Vec3f feet,bool deployed,const std::vector<Enemy>& actors,RoundScores* scores=nullptr);
+    void advance(float dt,obf2::Vec3f feet,bool deployed,const std::vector<Enemy>& actors,RoundScores* scores=nullptr,int playerTeam=2);
     void death(int team);
     void playerDown();
     float reviveTimeLeft()const{return deathPending?float(downWait):0.f;}
     bool playerRecoverable()const{return active && winningTeam==0 && deathPending;}
     bool playerRevived();
-    void voluntaryDeath();
+    void voluntaryDeath(int playerTeam=2);
     int tickets(int team)const{return remaining[team];}
     int owner(int id)const;
     int owned(int team)const;

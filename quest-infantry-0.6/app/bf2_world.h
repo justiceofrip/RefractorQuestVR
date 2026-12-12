@@ -24,6 +24,8 @@
 #include "car_engine_recordings.h"
 #include "projectile_world.h"
 #include "vehicle_countermeasure_pose.h"
+#include "combat_systems.h"
+#include "general_options.h"
 
 struct AircraftStickFrame {float x=0,y=0,speed=300.f;bool boost=false,utility=false;};
 struct WorldPoint { float x = 0, y = 0, z = 0; };
@@ -64,6 +66,15 @@ public:
     bool freeLookSeat()const;
     int vehicleWeaponGroup()const;
     bool nextVehicleWeapon();
+    bool fireVehicleWeapon(bool triggerHeld,WorldPoint aimOrigin,WorldPoint aimDirection);
+    float occupiedVehicleHealthFraction()const;
+    int playerTeam()const;
+    void setPlayerTeam(int team);
+    void applyGeneralOptions(const GeneralOptions& options);
+    bool parachuteOpen()const;
+    void setAutoParachute(bool enabled);
+    const std::vector<refractor::ExplosionEvent>& recentExplosions()const;
+    const std::vector<refractor::SmokeCloud>& smokeClouds()const;
     void advanceCountermeasures(float elapsed,bool input);
     const std::vector<VehicleCountermeasurePose>& countermeasurePoses()const;
     std::int64_t countermeasureTimeNs()const;

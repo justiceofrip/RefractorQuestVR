@@ -141,6 +141,13 @@ struct Bf2World::State {
     std::vector<Bullet> bullets;
     std::vector<ShotVisual> visuals;
     std::vector<ActiveMuzzleLight> lights;
+    int playerTeam=2;
+    refractor::BotTuning botTuning;
+    refractor::ExplosiveWorld explosives;
+    std::vector<refractor::ExplosionEvent> recentExplosions;
+    std::map<size_t,refractor::VehicleCombatState> vehicleCombat;
+    refractor::ParachuteState parachute;
+    bool autoParachute=true;
     Encounter::BotKitWeapons kitWeapons;
     SoldierHitProfiles soldierProfiles;
     SoldierDamageMaterials soldierMaterials;
@@ -825,7 +832,7 @@ void Bf2World::reset() {
     s.playerDeployed=false;s.round.stop();s.spawnRequest.reset();s.lastChoice.reset();s.siteCursor=0;
     for(auto it=s.assetColliders.rbegin();it!=s.assetColliders.rend();++it)if(*it)s.collision->removeMovable(**it);
     s.movingMarkersDirty=false;s.assetColliders.clear();s.assetProjectiles={};s.boats.clear();s.cars.clear();s.groundSeconds=0;s.groundTicks=0;
-    s.optics.clear();s.clearCameraInput();s.occupiedVehicle.reset();s.vehicleGroups.clear();s.assets.clear();s.jetDrives.clear();s.jetWings.clear();s.jetBodies.clear();s.jetSurfacePoses.clear();s.rotorFrames.clear();s.pilotMouse={};s.engineSeconds=0;s.emptySpawners.clear();++s.assetRevision;
+    s.optics.clear();s.clearCameraInput();s.occupiedVehicle.reset();s.vehicleGroups.clear();s.assets.clear();s.jetDrives.clear();s.jetWings.clear();s.jetBodies.clear();s.jetSurfacePoses.clear();s.rotorFrames.clear();s.pilotMouse={};s.engineSeconds=0;s.emptySpawners.clear();s.explosives.clear();s.recentExplosions.clear();s.vehicleCombat.clear();s.parachute.reset();++s.assetRevision;
     s.hud.manager().updateMapAssets(s.registry,{});
 }
 
@@ -837,12 +844,19 @@ void Bf2World::beginRound(){
         s.padCountdown.push_back(s.padTiming[i].initialSeconds());
     }
     s.spawnAvailableAssets(0.f);
+    for(const auto& asset:s.assets){
+        s.vehicleCombat[asset.spawner]=refractor::VehicleCombatState::buildFromRegistry(
+            s.registry,asset.templateName,asset.position,asset.rotation);
+    }
     std::vector<Enemy> roster;
-    // A 16-slot infantry match has one local player, seven US bots and eight MEC bots.
-    for(int i=0;i<15;i++){
-        Enemy bot;bot.team=i%2?2:1;bot.kit=(i/2)%7;auto site=s.nextBotSite(bot.team,roster);
+    const int botCount=std::clamp(s.botTuning.targetBotCount(),1,31);
+    const int pTeam=(s.playerTeam==1)?1:2;
+    const int enemyTeam=3-pTeam;
+    for(int i=0;i<botCount;i++){
+        Enemy bot;bot.team=(i%2)?pTeam:enemyTeam;bot.kit=(i/2)%7;auto site=s.nextBotSite(bot.team,roster);
         if(site)bot.feet=*site;else{bot.health=0;bot.deathCharged=true;}
-        bot.think=.1f*i;bot.cooldown=.1f*i;roster.push_back(bot);
+        const float pace=s.botTuning.reactionScale();
+        bot.think=.1f*i*pace;bot.cooldown=.1f*i*pace;roster.push_back(bot);
     }
     s.encounter.startConquest(roster,s.kitWeapons);
 }
@@ -901,6 +915,55 @@ bool Bf2World::nextVehicleWeapon(){
     if(groups.size()<2)return false;
     auto next=groups.upper_bound(vehicleWeaponGroup());
     s.vehicleGroups[{asset.spawner,s.seatNumber}]=next==groups.end()?*groups.begin():*next;
+    return true;
+}
+int Bf2World::playerTeam()const{return state_->playerTeam;}
+void Bf2World::setPlayerTeam(int team){state_->playerTeam=(team==1)?1:2;}
+void Bf2World::applyGeneralOptions(const GeneralOptions& options){
+    state_->botTuning.skill=options.botSkill();
+    state_->botTuning.maxBots=options.maxBots();
+    state_->botTuning.includeHumans=options.maxBotsIncludeHumans();
+}
+bool Bf2World::parachuteOpen()const{return state_->parachute.open;}
+void Bf2World::setAutoParachute(bool enabled){state_->autoParachute=enabled;}
+const std::vector<refractor::ExplosionEvent>& Bf2World::recentExplosions()const{return state_->recentExplosions;}
+const std::vector<refractor::SmokeCloud>& Bf2World::smokeClouds()const{return state_->explosives.smokes;}
+float Bf2World::occupiedVehicleHealthFraction()const{
+    const auto& s=*state_;
+    if(!s.occupiedVehicle)return 1.f;
+    const auto it=s.vehicleCombat.find(s.assets.at(*s.occupiedVehicle).spawner);
+    if(it==s.vehicleCombat.end()||it->second.maxHealth<=0.f)return 1.f;
+    return std::clamp(it->second.health/it->second.maxHealth,0.f,1.f);
+}
+bool Bf2World::fireVehicleWeapon(bool triggerHeld,WorldPoint aimOrigin,WorldPoint aimDirection){
+    auto& s=*state_;
+    if(!triggerHeld||!s.occupiedVehicle||personalWeaponSeat()||!s.encounter.alive()||s.round.winner())return false;
+    const auto& asset=s.assets.at(*s.occupiedVehicle);
+    auto it=s.vehicleCombat.find(asset.spawner);
+    if(it==s.vehicleCombat.end()){
+        it=s.vehicleCombat.emplace(asset.spawner,refractor::VehicleCombatState::buildFromRegistry(
+            s.registry,asset.templateName,asset.position,asset.rotation)).first;
+    }
+    const auto* fired=it->second.tryFire(s.seatNumber,vehicleWeaponGroup());
+    if(!fired)return false;
+    const obf2::Vec3f origin=toGame(aimOrigin);
+    const obf2::Vec3f dir=obf2::normalize({aimDirection.x,aimDirection.y,-aimDirection.z});
+    if(fired->explosionRadius>0.f){
+        WeaponDefinition proxy;
+        proxy.name=fired->templateName;
+        proxy.kind=ItemKind::Rocket;
+        proxy.velocity=fired->velocity;
+        proxy.lifetime=fired->lifetime;
+        proxy.damage=fired->damage;
+        proxy.explosionRadius=fired->explosionRadius;
+        proxy.explosionDamage=fired->explosionDamage>0.f?fired->explosionDamage:fired->damage;
+        proxy.gravityModifier=fired->gravityModifier;
+        proxy.projectileMaterial=fired->projectileMaterial;
+        s.explosives.spawn(proxy,s.playerTeam,0,origin,dir,s.physics.gravity);
+    }else{
+        s.bullets.push_back({origin,dir*fired->velocity,fired->lifetime,fired->damage,0.f,
+            {fired->damage,0.f,0.f},0.f,nullptr,fired->projectileMaterial});
+    }
     return true;
 }
 bool Bf2World::selectVehicleSeat(int index){
@@ -1371,6 +1434,13 @@ void Bf2World::advance(float elapsed, float forward, float strafe, float xrHeadi
               s.physics, &s.level, s.collision.get(), obf2::server::kTickTime)) {
             s.sprint.stamina = std::max(0.f, s.sprint.stamina - s.sprint.lossAtJump);
         }
+        const float groundY = s.level.groundContactAt(s.body.position).height;
+        const auto chute = s.parachute.advance(obf2::server::kTickTime, s.body.onGround, s.swim.swimming,
+            jumpPressed, s.autoParachute, std::max(0.f, s.body.position.y - groundY),
+            s.body.velocity, forward, strafe, bfYaw);
+        if (chute.fallDamage > 0.f && s.playerDeployed) {
+            s.encounter.hurtPlayer(chute.fallDamage, 0, s.body.position);
+        }
         const bool sprintKey = sprintHeld && forward > 0.f;
         if (sprintKey) obf2::server::sprintMessage(s.sprint, s.sprintLastTick);
         s.sprintLastTick = sprintKey;
@@ -1463,11 +1533,11 @@ bool Bf2World::selectKit(unsigned index){
 bool Bf2World::commitSuicide(OriginalHud::Deployment choice){
     auto& s=*state_;
     if(!s.round.running() || s.round.winner() || !s.playerDeployed || !s.encounter.alive() ||
-       choice.team!=2 || choice.kit<0 || size_t(choice.kit)>=s.equipment.kits().size())return false;
+       (choice.team!=1 && choice.team!=2) || choice.kit<0 || size_t(choice.kit)>=s.equipment.kits().size())return false;
     if(!choice.point && s.lastChoice)choice.point=s.lastChoice->point;
     if(!s.encounter.voluntaryDeath(s.body.position))return false;
     s.occupiedVehicle.reset();
-    s.round.voluntaryDeath();
+    s.round.voluntaryDeath(s.playerTeam);
     s.fallenPlayer=s.body.position;s.spawnRequest.reset();
     s.bullets.clear();pauseWeapon();
     if(!s.round.winner() && choice.point && s.round.owner(choice.point)==choice.team){
@@ -1480,7 +1550,8 @@ bool Bf2World::commitSuicide(OriginalHud::Deployment choice){
 bool Bf2World::deploy(const OriginalHud::Deployment& choice,std::string& reason){
     auto& s=*state_;
     if(s.round.running()&&s.round.winner()){reason="The round has ended.";return false;}
-    if(choice.team!=2){reason="Select a kit from the playable army.";return false;}
+    if(choice.team!=1 && choice.team!=2){reason="Select a kit from a playable army.";return false;}
+    s.playerTeam=choice.team;
     if(choice.kit<0||size_t(choice.kit)>=std::size(s.level.kits[choice.team])){reason="Invalid kit selection.";return false;}
     const auto name=s.level.kits[choice.team][choice.kit];
     auto& kits=s.equipment.kits();auto kit=std::find_if(kits.begin(),kits.end(),[&](const auto& k){return k.name==name;});
@@ -1565,8 +1636,8 @@ WeaponFrame Bf2World::advanceWeapon(float elapsed,bool trigger,bool reload,
     const bool paddles=item.kind==ItemKind::Defibrillator && s.equipment.armed();
     if(!paddles)s.pendingPaddles.reset();
     const bool canUse=(!item.supplyBag() && !paddles)||(s.abilityCharge>=item.abilityCost && !s.pendingPaddles);
-    const bool handheld=s.equipment.armed() && !s.occupiedVehicle;
-    auto result=s.weapon().advance(elapsed,trigger&&handheld,reload&&handheld,canUse&&!s.occupiedVehicle,
+    const bool handheld=s.equipment.armed() && (!s.occupiedVehicle || personalWeaponSeat());
+    auto result=s.weapon().advance(elapsed,trigger&&handheld,reload&&handheld,canUse&&(!s.occupiedVehicle||personalWeaponSeat()),
                                    manualOwnsReload,manualBlocksFire);
     if(result.shot)s.flash(lightPosition?*lightPosition:muzzle,item.muzzleLight);
     bool discharge=false;
@@ -1578,8 +1649,36 @@ WeaponFrame Bf2World::advanceWeapon(float elapsed,bool trigger,bool reload,
         s.pendingPaddles=item.launchDelay;
         s.abilityCharge=std::max(0.f,s.abilityCharge-item.abilityCost);
     }
+    const bool isExplosiveKind=(item.kind==ItemKind::Grenade||item.kind==ItemKind::Smoke||
+                                item.kind==ItemKind::Rocket||item.kind==ItemKind::Launcher||
+                                item.kind==ItemKind::Claymore||item.kind==ItemKind::Mine||item.kind==ItemKind::C4);
+    if(item.kind==ItemKind::C4 && result.empty && handheld){
+        auto det=s.explosives.detonateRemote(0);
+        s.recentExplosions.insert(s.recentExplosions.end(),det.begin(),det.end());
+    }
     if(result.shot && item.supplyBag()){
         s.throwBag(item,bf(hand),bf(muzzle),obf2::normalize({direction.x,direction.y,-direction.z}));
+    }else if(result.shot && item.kind==ItemKind::Wrench){
+        const obf2::Vec3f origin=bf(muzzle);
+        for(const auto& asset:s.assets){
+            if(obf2::length(asset.position-origin)<=4.0f){
+                auto it=s.vehicleCombat.find(asset.spawner);
+                if(it!=s.vehicleCombat.end() && it->second.repair(25.f))break;
+            }
+        }
+    }else if(result.shot && item.kind==ItemKind::Knife){
+        const obf2::Vec3f origin=bf(muzzle);
+        const obf2::Vec3f aim=obf2::normalize({direction.x,direction.y,-direction.z});
+        const obf2::Vec3f tip=origin+aim*2.2f;
+        auto wall=s.trace(origin,tip);
+        auto actor=s.encounter.trace(origin,tip,wall.hit?wall.fraction:1.00001f);
+        if(actor.index>=0 && s.encounter.enemies()[actor.index].team!=s.playerTeam){
+            s.encounter.damage(actor.index,std::max(item.damage,100.f));
+        }
+    }else if(result.shot && isExplosiveKind){
+        const obf2::Vec3f aim=obf2::normalize({direction.x,direction.y,-direction.z});
+        s.explosives.spawn(item,s.playerTeam,0,bf(muzzle),aim,s.physics.gravity);
+        result.gunProjectileCreated=(item.kind==ItemKind::Rocket||item.kind==ItemKind::Launcher);
     }else if((result.shot && !paddles) || discharge){
         // Stop an obstructed muzzle at the first surface instead of spawning
         // the projectile on the far side of a wall the barrel passed through.
@@ -1611,7 +1710,7 @@ WeaponFrame Bf2World::advanceWeapon(float elapsed,bool trigger,bool reload,
             const auto& target=s.encounter.enemies()[actor.index];
             if(b.restoreHealth>0 && target.health<=0)
                 s.encounter.reviveBot(size_t(actor.index),0,b.restoreHealth);
-            else if(target.team==1){
+            else if(target.team!=s.playerTeam){
                 float damage=b.falloff.at(b.damage,b.distance+obf2::length(hit.point-b.position));
                 damage*=s.soldierMaterials.multiplier(b.material,actor.material);
                 s.encounter.damage(actor.index,damage);
@@ -1625,9 +1724,58 @@ WeaponFrame Bf2World::advanceWeapon(float elapsed,bool trigger,bool reload,
         if(hit.hit){impact(hit);b.life=0;}
     }
     std::erase_if(s.bullets,[](const auto& b){return b.life<=0;});
+    // Advance ballistic explosives, proximity mines, and vehicle combat timers.
+    s.recentExplosions.clear();
+    std::vector<refractor::ExplosiveWorld::ProximityTarget> proxTargets;
+    for(const auto& e:s.encounter.enemies()){
+        if(e.health>0)proxTargets.push_back({e.feet+obf2::Vec3f{0,0.9f,0},e.team,false});
+    }
+    for(const auto& asset:s.assets){
+        const auto it=s.vehicleCombat.find(asset.spawner);
+        if(it!=s.vehicleCombat.end() && it->second.destroyed)continue;
+        proxTargets.push_back({asset.position,asset.team,true});
+    }
+    auto traceFn=[&](obf2::Vec3f a,obf2::Vec3f b){return s.trace(a,b);};
+    auto detonations=s.explosives.step(elapsed,traceFn,proxTargets);
+    for(const auto& ev:detonations){
+        s.recentExplosions.push_back(ev);
+        for(size_t bi=0;bi<s.encounter.enemies().size();++bi){
+            const auto& e=s.encounter.enemies()[bi];
+            if(e.health<=0 || e.team==ev.ownerTeam)continue;
+            const float dmg=refractor::ExplosiveWorld::splashDamageAt(ev,e.feet+obf2::Vec3f{0,0.9f,0},traceFn);
+            if(dmg>0.f)s.encounter.damage(int(bi),dmg);
+        }
+        for(size_t ai=0;ai<s.assets.size();++ai){
+            auto it=s.vehicleCombat.find(s.assets[ai].spawner);
+            if(it==s.vehicleCombat.end()||it->second.destroyed)continue;
+            const float dmg=refractor::ExplosiveWorld::splashDamageAt(ev,s.assets[ai].position,traceFn);
+            if(dmg>0.f || (ev.emp && obf2::length(s.assets[ai].position-ev.position)<ev.radius)){
+                const bool killed=it->second.applyDamage(dmg,ev.emp);
+                if(killed && s.occupiedVehicle && *s.occupiedVehicle==ai){
+                    s.occupiedVehicle.reset();
+                    s.encounter.hurtPlayer(100.f,0,s.body.position);
+                }
+            }
+        }
+        if(s.playerDeployed && s.encounter.alive()){
+            const float selfDmg=refractor::ExplosiveWorld::splashDamageAt(ev,s.body.position+obf2::Vec3f{0,0.9f,0},traceFn);
+            if(selfDmg>0.f)s.encounter.hurtPlayer(selfDmg,0,s.body.position);
+        }
+    }
+    for(auto& [spawner,vc]:s.vehicleCombat){
+        if(vc.tick(elapsed)){
+            for(auto& asset:s.assets){
+                if(asset.spawner==spawner){asset.position=vc.spawnPosition;asset.rotation=vc.spawnRotation;++s.assetRevision;break;}
+            }
+        }
+    }
     // Limit transient feedback only; this does not limit shots or collision.
     if(s.visuals.size()>128)s.visuals.erase(s.visuals.begin(),s.visuals.end()-128);
-    if(result.shot)WORLD_LOG("SHOT mode=single ammo=%d muzzle=%.2f/%.2f/%.2f",s.weapon().ammo,muzzle.x,muzzle.y,muzzle.z);
+    if(result.shot){
+        const int mode=s.weapon().definition.fireModes[s.weapon().fireMode%s.weapon().definition.fireModes.size()];
+        const char* modeName=mode==2?"auto":mode==1?"burst":"single";
+        WORLD_LOG("SHOT mode=%s ammo=%d muzzle=%.2f/%.2f/%.2f",modeName,s.weapon().ammo,muzzle.x,muzzle.y,muzzle.z);
+    }
     if(result.reloadStarted)WORLD_LOG("RELOAD started seconds=%.3f ammo=%d",s.weapon().definition.reloadSeconds,s.weapon().ammo);
     if(result.reloadFinished)WORLD_LOG("RELOAD complete ammo=%d spare=%d",s.weapon().ammo,s.weapon().spareMagazines);
     return result;
