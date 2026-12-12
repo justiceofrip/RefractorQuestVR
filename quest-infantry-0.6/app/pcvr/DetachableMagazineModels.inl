@@ -1,0 +1,6 @@
+"usrif_m16a2",
+"usrif_m4",
+"usrif_m203",
+"usrif_mp5_a3",
+"uspis_92fs",
+"uspis_92fs_silencer",

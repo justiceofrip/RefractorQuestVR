@@ -1,0 +1,38 @@
+[
+  {
+    "name": "platform-tools_r37.0.1-win.zip",
+    "url": "https://dl.google.com/android/repository/platform-tools_r37.0.1-win.zip",
+    "checksum": "e03e78b1d80b396f1c3358e31251cb31740e1110",
+    "algorithm": "sha1"
+  },
+  {
+    "name": "platform-34-ext7_r03.zip",
+    "url": "https://dl.google.com/android/repository/platform-34-ext7_r03.zip",
+    "checksum": "1f2e9478d6a7601425ceaa553311dc43191f103d",
+    "algorithm": "sha1"
+  },
+  {
+    "name": "build-tools_r34-windows.zip",
+    "url": "https://dl.google.com/android/repository/build-tools_r34-windows.zip",
+    "checksum": "62cfde1b6fcc3ad12a4d2ba1b537e752768bfd47",
+    "algorithm": "sha1"
+  },
+  {
+    "name": "android-ndk-r27c-windows.zip",
+    "url": "https://dl.google.com/android/repository/android-ndk-r27c-windows.zip",
+    "checksum": "ac5f7762764b1f15341094e148ad4f847d050c38",
+    "algorithm": "sha1"
+  },
+  {
+    "name": "OpenJDK17U-jdk_x64_windows_hotspot_17.0.20.1_1.zip",
+    "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.20.1%2B1/OpenJDK17U-jdk_x64_windows_hotspot_17.0.20.1_1.zip",
+    "checksum": "e53a79c3c3d86865bd7e787903884331068e71321714ffd44f145785affc7cb0",
+    "algorithm": "sha256"
+  },
+  {
+    "name": "openxr_loader_for_android-1.1.63.aar",
+    "url": "https://repo.maven.apache.org/maven2/org/khronos/openxr/openxr_loader_for_android/1.1.63/openxr_loader_for_android-1.1.63.aar",
+    "checksum": "622419d2f6741c3443a3beb4779af0764318edd01830de967f24c741ebcded73",
+    "algorithm": "sha256"
+  }
+]

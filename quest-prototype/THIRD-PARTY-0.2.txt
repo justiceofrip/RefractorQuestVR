@@ -1,0 +1,42 @@
+BF2 Quest Engine Test 0.2 - Component attribution
+
+OpenBattlefield2, Copyright (c) 2026 OpenBattlefield2 contributors, MIT.
+https://github.com/Moxnatiy/OpenBattlefield2
+Pinned commit: 7314476c23e0676d7666351df5a65154a6fafdc4
+Original-format BF2 data readers, registry, level and collision systems,
+and soldier simulation integrated into the native Quest app.
+The upstream source remains unchanged; our Android wrapper is in source.
+
+miniz, MIT, bundled by OpenBattlefield2.
+Copyright 2013-2014 RAD Game Tools and Valve Software.
+Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC.
+Complete bundled source notices are retained under licenses/miniz.
+
+stb_image, Sean Barrett (2017), MIT alternative selected.
+The app uses OpenBattlefield2's bundled copy. The desktop visual converter
+uses Project Dalian's copy. Both copies and their notices are preserved in
+the pinned source archives; extracted MIT notices are in licenses.
+
+Project Dalian, contributors (2026), MIT.
+https://github.com/chronic8000/ProjectDalian
+Pinned commit: 6ba60743d2ceccd855a422023eeab1eb28fb25d4
+BF2 mesh reader used by the desktop visual asset converter. Its notice
+credits Rigo "Pixel" Reddig / BattlefieldRespawn for mesh loader code.
+
+Khronos OpenXR SDK / loader and xr_linear.h, Apache-2.0.
+https://github.com/KhronosGroup/OpenXR-SDK-Source
+Pinned SDK-source commit: 3ed64d0f9bb680f24b80a085091e5c8fab38f7b7
+Android loader Maven version 1.1.63.
+xr_linear.h credits The Khronos Group Inc. (2017-2026) and Oculus VR, LLC.
+(2016), author J.M.P. van Waveren. Source notices are retained.
+
+Android native_app_glue, The Android Open Source Project (2010), Apache-2.0.
+Android NDK r27c libc++ / compiler runtime notices are included in
+Android-NDK-NOTICE.txt and Android-NDK-NOTICE-toolchain.txt.
+
+Battlefield 2 map/model/texture/configuration data: EA/DICE game assets
+from the owner's installation. They are private test material and are not
+covered by the open-source component licenses above.
+
+See source/sources.json, source/engine-audit-source.json and
+source/toolchain.json for provenance and hashes.

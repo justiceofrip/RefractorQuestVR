@@ -1,0 +1,41 @@
+﻿# Build outputs
+host-build/
+android-build/
+build/
+dist/
+checks/
+prepared/
+prepared-bf2/
+prepared-bf2142/
+reload_audio/
+*.obj
+*.o
+*.lib
+*.a
+*.so
+*.dll
+*.exe
+*.apk
+*.pdb
+*.ilk
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Rust / Ruffle checkout & toolchain caches
+quest-infantry-0.6/flash-runtime/target/
+quest-infantry-0.6/flash-runtime/patched.json
+quest-infantry-0.6/reference/ruffle/
+quest-prototype/toolchain/
+
+# Local / private game assets (never commit retail game files)
+*.bfq
+*.bqa
+*.bfh
+*.qmv
+*.pcm
+*.dds
+*.ogg
+*.wav

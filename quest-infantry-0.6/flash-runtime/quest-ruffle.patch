@@ -1,0 +1,332 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index fde20f1..ad27e13 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,45 +1,6 @@
+ [workspace]
+-members = [
+-    "core",
+-    "core/macros",
+-    "core/build_playerglobal",
+-    "desktop",
+-    "swf",
+-    "flv",
+-    "web",
+-    "web/packages/extension/safari",
+-    "wstr",
+-    "scanner",
+-
+-    "exporter",
+-    "exporter/integration_tests",
+-
+-    "frontend-utils",
+-
+-    "render",
+-    "render/canvas",
+-    "render/naga-agal",
+-    "render/pixel_bender",
+-    "render/pixel_bender/assembly_tests",
+-    "render/wgpu",
+-    "render/webgl",
+-
+-    "video",
+-    "video/software",
+-    "video/external",
+-
+-    "tests",
+-    "tests/fs-tests-runner",
+-    "tests/input-format",
+-    "tests/socket-format",
+-    "tests/mocket",
+-    "tests/framework",
+-
+-    "tools/asc",
+-    "tools/fuzzer",
+-    "tools/stub-report",
+-]
+-default-members = ["desktop"]
++members = ["core", "core/common", "core/macros", "core/build_playerglobal", "swf", "flv", "wstr", "render", "render/naga-agal", "render/pixel_bender", "render/wgpu", "video", "tools/asc"]
++default-members = ["core"]
+ resolver = "2"
+ 
+ [workspace.package]
+diff --git a/core/src/avm1/activation.rs b/core/src/avm1/activation.rs
+index 9efee66..a83e905 100644
+--- a/core/src/avm1/activation.rs
++++ b/core/src/avm1/activation.rs
+@@ -1832,7 +1832,13 @@ impl<'a, 'gc> Activation<'a, 'gc> {
+         let args = self.pop_call_args(num_args);
+ 
+         let name_value: Value<'gc> = self.resolve(fn_name)?.into();
+-        let constructor = name_value.coerce_to_object_or_bare(self)?;
++        let mut constructor = name_value.coerce_to_object_or_bare(self)?;
++        // BF2's case-insensitive gameswf movies contain a child called
++        // `color`, while their script constructs the global `Color` class.
++        // Do not let that non-callable display object shadow the constructor.
++        if fn_name.to_utf8_lossy()=="Color" && constructor.as_function().is_none(){
++            constructor=self.global_object().get(fn_name,self)?.coerce_to_object_or_bare(self)?;
++        }
+         let result = constructor.construct(self, &args)?;
+         self.stack_push(result);
+ 
+diff --git a/core/src/avm1/globals.rs b/core/src/avm1/globals.rs
+index 6bfd985..c03a9bc 100644
+--- a/core/src/avm1/globals.rs
++++ b/core/src/avm1/globals.rs
+@@ -13,6 +13,7 @@ use ruffle_common::tag_utils::{SwfMovie, SwfMovieData, SwfSlice, SwfStream};
+ use std::str;
+ use swf::TagCode;
+ 
++pub mod bf2_bridge;
+ mod accessibility;
+ pub(super) mod array;
+ mod asnative;
+@@ -681,6 +682,7 @@ pub fn create_globals<'gc>(
+         "TextSnapshot" => value(text_snapshot.constr; DONT_ENUM);
+     };
+     context.define_properties_on(globals, decls);
++    bf2_bridge::install(context, globals);
+ 
+     // flash
+     let decls = declare_properties! {
+diff --git a/core/src/avm1/object/script_object.rs b/core/src/avm1/object/script_object.rs
+index a33ab8e..53c97c3 100644
+--- a/core/src/avm1/object/script_object.rs
++++ b/core/src/avm1/object/script_object.rs
+@@ -6,7 +6,7 @@ use crate::avm1::property::{Attribute, Property};
+ use crate::avm1::property_map::{Entry, PropertyMap};
+ use crate::avm1::{ObjectPtr, Value};
+ use crate::context::UpdateContext;
+-use crate::display_object::{DisplayObject, TDisplayObject as _};
++use crate::display_object::{DisplayObject, TDisplayObject as _, TDisplayObjectContainer as _};
+ use crate::ecma_conversions::f64_to_wrapping_i32;
+ use crate::string::{AvmString, StringContext};
+ use core::{fmt, mem};
+@@ -236,6 +236,16 @@ impl<'gc> Object<'gc> {
+         let name = name.into();
+         let read = self.0.borrow();
+ 
++        // BF2 uses a native child named autoReload and a callback named
++        // autoreload in the same parent. Preserve the exact child lookup
++        // before the gameswf-compatible case-insensitive property fallback.
++        // An exact stored property keeps normal AVM1 precedence.
++        if !read.properties.contains_key(name,true){
++            if let Some(child)=read.native.as_display_object().and_then(|d|d.as_container()).and_then(|c|c.child_by_name(&name,true)){
++                if let Some(object)=child.object1(){return Some(object.into());}
++            }
++        }
++
+         read.properties
+             .get(name, activation.is_case_sensitive())
+             .filter(|property| property.allow_swf_version(activation.swf_version()))
+diff --git a/core/src/avm1/runtime.rs b/core/src/avm1/runtime.rs
+index 72a4f55..0cb15bf 100644
+--- a/core/src/avm1/runtime.rs
++++ b/core/src/avm1/runtime.rs
+@@ -381,8 +381,17 @@ impl<'gc> Avm1<'gc> {
+     }
+ 
+     #[inline(always)]
+-    pub fn is_case_sensitive(swf_version: u8) -> bool {
+-        swf_version >= 7
++    pub fn is_case_sensitive(_swf_version: u8) -> bool {
++        // [openbf2] The BF2 menu is played not by Flash Player but by
++        // SwiffPlayer — and that one is built on gameswf, where properties
++        // live in a `stringi_hash`, that is **case-insensitively**
++        // (reference/gameswf, gameswf_object.h:44). The movie relies on it:
++        // the active account's caption is set by a call to
++        // `profiletext.setvalue(...)` while the method is called `setValue`.
++        // By Adobe's rule (version 7 and up — case-sensitive) the call
++        // silently misses and "Label" stays on screen. We reproduce the
++        // original player, so we take its behaviour. docs/research/11-ruffle-menu.md.
++        false
+     }
+ 
+     /// Obtain a reference to the global scope.
+diff --git a/core/src/drawing.rs b/core/src/drawing.rs
+index f3dc5bd..3295115 100644
+--- a/core/src/drawing.rs
++++ b/core/src/drawing.rs
+@@ -129,7 +129,7 @@ impl Drawing {
+         self.paths
+             .extend(self.pending_lines.drain(..).map(DrawingPath::Line));
+         if let Some(mut existing) = self.current_line.take() {
+-            existing.is_closed = self.cursor == self.fill_start;
++            existing.is_closed = line_run_start(&existing) == Some(self.cursor);
+             let style = existing.style.clone();
+             self.paths.push(DrawingPath::Line(existing));
+             self.current_line = Some(DrawingLine {
+@@ -167,7 +167,7 @@ impl Drawing {
+ 
+     pub fn set_line_style(&mut self, style: Option<LineStyle>) {
+         if let Some(mut existing) = self.current_line.take() {
+-            existing.is_closed = self.cursor == self.fill_start;
++            existing.is_closed = line_run_start(&existing) == Some(self.cursor);
+             if self.current_fill.is_some() {
+                 self.pending_lines.push(existing);
+             } else {
+@@ -281,7 +281,7 @@ impl Drawing {
+                     commands.push(DrawCommand::LineTo(self.fill_start));
+                     true
+                 } else {
+-                    self.cursor == self.fill_start
++                    line_run_start(line) == Some(self.cursor)
+                 };
+                 paths.push(DrawPath::Stroke {
+                     style: &line.style,
+@@ -296,7 +296,7 @@ impl Drawing {
+                     commands.push(DrawCommand::LineTo(self.fill_start));
+                     true
+                 } else {
+-                    self.cursor == self.fill_start
++                    line_run_start(line) == Some(self.cursor)
+                 };
+                 paths.push(DrawPath::Stroke {
+                     style: &line.style,
+@@ -433,6 +433,25 @@ impl BitmapSource for Drawing {
+     }
+ }
+ 
++// [openbf2] Where a stroke run itself begins.
++//
++// A stroke without a fill is closed only when it comes back to **its own**
++// first point. Comparing against `fill_start` — the last `moveTo` of the
++// whole drawing — closes runs that merely end where some earlier subpath
++// began, and `close()` then draws a segment across the shape.
++//
++// BF2's menu hits this on every button: the bevel is drawn as
++// `moveTo(100,0) lineTo(0,0) lineTo(0,100)`, then `lineStyle` starts a
++// second run at (0,100) which ends back at (100,0). That run was being
++// closed, and the connecting segment showed up as a diagonal across each
++// button and input field (docs/research/11-ruffle-menu.md).
++fn line_run_start(line: &DrawingLine) -> Option<Point<Twips>> {
++    match line.commands.first() {
++        Some(DrawCommand::MoveTo(point)) => Some(*point),
++        _ => None,
++    }
++}
++
+ #[derive(Debug, Clone)]
+ struct DrawingFill {
+     style: FillStyle,
+diff --git a/core/src/font/font_descriptor.rs b/core/src/font/font_descriptor.rs
+index bb11bc7..add4481 100644
+--- a/core/src/font/font_descriptor.rs
++++ b/core/src/font/font_descriptor.rs
+@@ -38,7 +38,9 @@ impl Hash for FontDescriptor {
+ impl FontDescriptor {
+     /// Obtain a font descriptor from a SWF font tag.
+     pub fn from_swf_tag(val: &swf::Font, encoding: &'static swf::Encoding) -> Self {
+-        let name = val.name.to_string_lossy(encoding);
++        // BF2's original DefineFont2 names include a trailing C terminator.
++        // Match the same convention already used by from_parts/device queries.
++        let name = val.name.to_string_lossy(encoding).split('\0').next().unwrap_or("").to_owned();
+         let lowercase_name = name.to_lowercase();
+ 
+         Self {
+diff --git a/core/src/lib.rs b/core/src/lib.rs
+index 25758f8..73a1359 100644
+--- a/core/src/lib.rs
++++ b/core/src/lib.rs
+@@ -14,6 +14,20 @@ extern crate num_derive;
+ 
+ #[macro_use]
+ mod avm1;
++// [openbf2] The menu asks the host to do things (start a level, quit);
++// the host picks the orders up once per frame.
++pub use crate::avm1::globals::bf2_bridge::host_version_text as bf2_host_version;
++pub use crate::avm1::globals::bf2_bridge::take_command as bf2_take_command;
++pub use crate::avm1::globals::bf2_bridge::inspect_menu as bf2_inspect_menu;
++pub use crate::avm1::globals::bf2_bridge::finish_menu_images as bf2_finish_menu_images;
++pub use crate::avm1::globals::bf2_bridge::menu_background as bf2_menu_background;
++pub use crate::avm1::globals::bf2_bridge::update_session as bf2_update_session;
++pub use crate::avm1::globals::bf2_bridge::configure_loading as bf2_configure_loading;
++// [openbf2] Types needed to wrap `NavigatorBackend` outside this crate:
++// the game spells menu paths with a `$` prefix for the mod root.
++pub use async_channel;
++pub use encoding_rs;
++pub use url;
+ mod avm2;
+ mod avm_rng;
+ mod binary_data;
+diff --git a/core/src/library.rs b/core/src/library.rs
+index 9ccc5c7..505c81f 100644
+--- a/core/src/library.rs
++++ b/core/src/library.rs
+@@ -547,6 +547,49 @@ impl<'gc> Library<'gc> {
+             return Some(font);
+         }
+ 
++        // [openbf2] Before taking anything else — look for a font from
++        // **the movie itself** under the same name.
++        //
++        // The BF2 menu is played by SwiffPlayer on gameswf, and that pulls
++        // glyphs in this order: first the system font **by name**, and only
++        // then the embedded one (`reference/gameswf`, gameswf_font.cpp:306,
++        // "then use an embedded character"). On a machine with no
++        // `TradeGothic LT BdCondTwenty` installed the embedded one is drawn
++        // — and `mainMenu.swf` carries it with it, 241 glyphs.
++        //
++        // Without this, fields with a system font went to the general
++        // fallback Noto Sans, and the menu looked wide where it should be
++        // narrow. We look **by name**, not by the triple "name + bold +
++        // italic": that is how gameswf asks (`m_fontname`), and under one
++        // name the movie holds both an empty stub (zero glyphs — that is how
++        // Flash marks "the field is drawn with a system font") and the real
++        // font. An exact match found the stub.
++        let wanted = name.to_lowercase();
++        let pick = |fonts: &FontMap<'gc>| {
++            fonts
++                .iter_all()
++                .find(|font| font.descriptor().lowercase_name() == wanted && font.has_glyphs())
++        };
++        if let Some(font) = pick(&self.global_fonts) {
++            return Some(font);
++        }
++        for (_, library) in self.movie_libraries.0.iter() {
++            // BF2 declares several subsets and empty device stubs under the
++            // same descriptor. The font map keeps only the last registration;
++            // retain the fullest original glyph set from the symbol library.
++            let font=library.characters.iter().filter_map(|(id,character)|match character{
++                Character::Font(font) if font.descriptor().lowercase_name()==wanted && font.has_glyphs()=>{
++                    let coverage=(32u8..127).filter(|c|font.get_glyph_for_char(*c as char).is_some()).count();
++                    let style=usize::from(font.descriptor().bold()==is_bold)+usize::from(font.descriptor().italic()==is_italic);
++                    Some((coverage,style,std::cmp::Reverse(*id),*font))
++                },_=>None
++            }).max_by_key(|(coverage,style,id,_)|(*coverage,*style,*id)).map(|(_,_,_,font)|font);
++            if let Some(font) = font {
++                tracing::debug!(target: "bf2_bridge", "font {} taken from the movie", name);
++                return Some(font);
++            }
++        }
++
+         // Fallback: Try to find an existing font to re-use instead of giving up.
+         self.device_fonts.find(&query)
+     }
+@@ -604,7 +647,10 @@ impl<'gc> Library<'gc> {
+         }
+ 
+         let fonts = self.sort_device_fonts(&query, ui, renderer, gc_context);
+-        self.font_sort_cache.insert(query, fonts.clone());
++        // The BF2 movie requests device aliases while its symbols are still
++        // preloading. An empty result must not permanently hide an embedded
++        // font which is registered later in the same movie.
++        if !fonts.is_empty(){self.font_sort_cache.insert(query, fonts.clone());}
+         fonts
+     }
+ 
+diff --git a/core/src/player.rs b/core/src/player.rs
+index 91207fd..4eeebe3 100644
+--- a/core/src/player.rs
++++ b/core/src/player.rs
+@@ -2033,6 +2033,10 @@ impl Player {
+             // TODO: Is this order correct?
+             run_all_phases_avm2(context);
+             Avm1::run_frame(context);
++            // [openbf2] The BF2 menu's deferred captions: the components are
++            // built by now, so the translation can go on top of the keys their
++            // `arrange()` has just written.
++            crate::avm1::globals::bf2_bridge::flush_delayed_strings(context);
+             AudioManager::update_sounds(context);
+             LocalConnections::update_connections(context);
+ 
