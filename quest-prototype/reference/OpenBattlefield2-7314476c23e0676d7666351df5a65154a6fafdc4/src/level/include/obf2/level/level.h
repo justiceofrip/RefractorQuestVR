@@ -307,6 +307,8 @@ struct Level {
   static constexpr int kKitsPerTeam = 7;
   std::string kits[3][kKitsPerTeam];
   std::string kitSoldiers[3][kKitsPerTeam];
+  std::string kitHeavySoldiers[3][kKitsPerTeam];
+  bool useColdBreath = false;
 
   Vec3f beforeSpawnCameraPos;
   Vec3f beforeSpawnCameraRot;

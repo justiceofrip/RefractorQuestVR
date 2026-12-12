@@ -99,4 +99,11 @@ std::optional<GameplayObjects> loadGameplayObjects(FileSystem& files, std::strin
                                                    std::string_view gameMode, int size,
                                                    std::string* error = nullptr);
 
+// Probes preferredMode/preferredSize and falls back across supported BF2 & BF2142
+// singleplayer, co-op, conquest, and Titan layouts.
+std::optional<GameplayObjects> loadBestGameplayObjects(FileSystem& files, std::string_view levelName,
+                                                       std::string_view preferredMode = {},
+                                                       int preferredSize = 16,
+                                                       std::string* error = nullptr);
+
 }  // namespace obf2::level

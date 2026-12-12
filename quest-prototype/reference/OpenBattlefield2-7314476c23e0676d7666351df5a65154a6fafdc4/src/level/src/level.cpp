@@ -95,13 +95,21 @@ class LevelBuilder {
       return;
     }
     //   gameLogic.setKit 2 0 "US_Specops" "us_light_soldier"
+    //   BF2142 adds a 5th argument for heavy armor: "pac_light_soldier" "pac_heavy_soldier"
     if (path == "gamelogic.setkit") {
       const int team = command.argInt(0).value_or(-1);
       const int slot = command.argInt(1).value_or(-1);
       if (team >= 0 && team <= 2 && slot >= 0 && slot < Level::kKitsPerTeam) {
         level_.kits[team][slot] = std::string(command.argStr(2));
         level_.kitSoldiers[team][slot] = std::string(command.argStr(3));
+        if (command.args.size() > 4) {
+          level_.kitHeavySoldiers[team][slot] = std::string(command.argStr(4));
+        }
       }
+      return;
+    }
+    if (path == "gamelogic.usecoldbreath") {
+      level_.useColdBreath = command.argBool(0).value_or(true);
       return;
     }
     // The spawn screen's camera is set by the level itself:

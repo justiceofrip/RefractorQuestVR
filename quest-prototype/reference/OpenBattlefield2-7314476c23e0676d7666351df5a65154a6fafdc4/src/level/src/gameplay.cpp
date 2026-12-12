@@ -233,6 +233,30 @@ std::optional<GameplayObjects> loadGameplayObjects(FileSystem& files, std::strin
   return objects;
 }
 
+std::optional<GameplayObjects> loadBestGameplayObjects(FileSystem& files, std::string_view levelName,
+                                                       std::string_view preferredMode, int preferredSize,
+                                                       std::string* error) {
+  if (!preferredMode.empty() && preferredSize > 0) {
+    if (auto found = loadGameplayObjects(files, levelName, preferredMode, preferredSize, nullptr)) {
+      return found;
+    }
+  }
+  struct Candidate { const char* mode; int size; };
+  static constexpr Candidate kCandidates[] = {
+      {"sp1", 16},     {"gpm_sp", 16},  {"gpm_coop", 16}, {"gpm_cq", 16},
+      {"gpm_cq", 32},  {"gpm_cq", 64},  {"gpm_ti", 48},   {"gpm_ti", 32},
+      {"gpm_ti", 16},  {"gpm_ca", 16},  {"gpm_ca", 32},   {"gpm_sl", 16},
+      {"gpm_nv", 16},  {"sp2", 32},     {"sp3", 64},
+  };
+  for (const auto& c : kCandidates) {
+    if (auto found = loadGameplayObjects(files, levelName, c.mode, c.size, nullptr)) {
+      return found;
+    }
+  }
+  if (error) *error = "No supported GamePlayObjects.con found for level " + std::string(levelName);
+  return std::nullopt;
+}
+
 }  // namespace obf2::level
 
 namespace obf2::level {
