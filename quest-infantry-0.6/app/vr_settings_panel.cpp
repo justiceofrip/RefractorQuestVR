@@ -186,12 +186,15 @@ struct VrSettingsPanel::State {
         for(int j=1;j<y1-y0;++j)std::memcpy(row+4*width*j,row,4*(x1-x0));
     }
     void Text(const char* input,int x,int y,int w,int font,int color){
+        if(!input || x<0 || y<0 || x>=width || y>=height || w<=0)return;
         const auto* background=canvas->data()+4*(width*y+x);
         auto entry=textAtlas.find({input,unsigned(font),unsigned(w),unsigned(color),unsigned(RGB(background[0],background[1],background[2]))});
         if(entry!=textAtlas.end())for(const auto& run:entry->second)if(alpha(run.baseAlpha)==background[3]){
             const unsigned percent=unsigned(std::round(values[opacityOption]));
             for(const auto& span:run.spans){
-                auto* dst=canvas->data()+4*((y+span.y)*width+x+span.x);
+                const int sy=y+span.y,sx=x+span.x;
+                if(sy<0||sy>=height||sx<0||sx+int(span.rgba.size())>width)continue;
+                auto* dst=canvas->data()+4*(sy*width+sx);
                 for(auto pixel:span.rgba){
                     unsigned a=pixel>>24;pixel=(pixel&0xffffff)|((a+((255-a)*percent+50)/100)<<24);
                     std::memcpy(dst,&pixel,4);dst+=4;

@@ -19,7 +19,7 @@ if(EXISTS "${FLASH_BINARY}")
     "${QUEST_ROOT}/app/native_menu.cpp" "${QUEST_ROOT}/app/menu_controls.cpp" "${QUEST_ROOT}/app/menu_worker.cpp" "${QUEST_ROOT}/app/menu_movie.cpp"
     "${QUEST_ROOT}/flash-runtime/src/movie.cpp" "${QUEST_ROOT}/flash-runtime/src/images.cpp")
   target_include_directories(quest_native_menu PUBLIC "${QUEST_ROOT}/app" "${QUEST_ROOT}/flash-runtime/include")
-  target_compile_definitions(quest_native_menu PRIVATE OBF2_VERSION="Quest-0.6-development")
+  target_compile_definitions(quest_native_menu PRIVATE OBF2_VERSION="Refractor-Quest-0.8")
   target_link_libraries(quest_native_menu PUBLIC obf2_vfs obf2_texture obf2_flash_runtime stb_image)
   add_executable(native_menu_checks "${QUEST_ROOT}/host/native_menu_checks.cpp")
   target_link_libraries(native_menu_checks PRIVATE quest_native_menu)

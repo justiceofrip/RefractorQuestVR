@@ -54,14 +54,23 @@ RoundRules RoundRules::load(FileSystem& files,const std::string& settingsFile,co
         throw std::runtime_error("Invalid imported infantry navigation settings");
     if(ratio<=0 || ratio>1000 || rules.spawnSeconds<=0 || rules.manDownSeconds<=0)
         throw std::runtime_error("Invalid imported round settings");
+    auto lower=[](std::string s){for(char& c:s)c=char(std::tolower(static_cast<unsigned char>(c)));return s;};
+    int fallbackTickets[3]{};
     while(std::getline(map,line)){
         std::istringstream row(line);row>>key;
+        const std::string lkey=lower(key);
         int size,team,tickets;double rate;
-        if(key=="gameLogic.setDefaultNumberOfTicketsEx" && row>>size>>team>>tickets && size==16 && (team==1||team==2))
-            rules.startingTickets[team]=tickets*ratio/100;
-        if(key=="gameLogic.setTicketLossPerMin" && row>>team>>rate && (team==1||team==2))rules.bleedPerMinute[team]=rate;
-        if(key=="gameLogic.setTicketLossAtEndPerMin")row>>rules.finalBleed;
+        if(lkey=="gamelogic.setdefaultnumberofticketsex" && row>>size>>team>>tickets && (team==1||team==2)){
+            if(size==16)rules.startingTickets[team]=tickets*ratio/100;
+            else if(fallbackTickets[team]<=0)fallbackTickets[team]=tickets*ratio/100;
+        }
+        if(lkey=="gamelogic.setdefaultnumberoftickets" && row>>team>>tickets && (team==1||team==2)){
+            if(fallbackTickets[team]<=0)fallbackTickets[team]=tickets*ratio/100;
+        }
+        if(lkey=="gamelogic.setticketlosspermin" && row>>team>>rate && (team==1||team==2))rules.bleedPerMinute[team]=rate;
+        if(lkey=="gamelogic.setticketlossatendpermin")row>>rules.finalBleed;
     }
+    for(int team:{1,2})if(rules.startingTickets[team]<=0 && fallbackTickets[team]>0)rules.startingTickets[team]=fallbackTickets[team];
     if(rules.startingTickets[1]<=0 || rules.startingTickets[2]<=0 || rules.finalBleed<=0 || rules.bleedPerMinute[1]<=0 || rules.bleedPerMinute[2]<=0)
         throw std::runtime_error("Incomplete map ticket rules");
     return rules;
@@ -141,7 +150,7 @@ void ConquestRound::advance(float dt,Vec3f feet,bool deployed,const std::vector<
             lossPerSecond[team]=area[enemy]>=100 && area[enemy]>area[team]
                 ?rules.bleedPerMinute[team]/60.*(area[enemy]-area[team])/100.:0.;
             if(!owned(team) && !living[team]){
-                lossPerSecond[team]=rules.finalBleed;
+                lossPerSecond[team]=rules.finalBleed/60.;
                 lossPerSecond[enemy]=0;
                 break;
             }

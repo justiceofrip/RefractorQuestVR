@@ -686,11 +686,18 @@ void Bf2World::load(const std::string& dataDirectory, WorldPoint origin,LoadProg
             s.groundSounds.emplace(pair,&found->second);
             continue;
         }
-        bool terrain=terrainSurfaces.contains(pair.second) && projectiles.contains(pair.first);
-        if((!bodyMaterials.contains(pair.second) && !terrain) || s.impactSounds.contains(name))continue;
+        const bool projectileImpact=projectiles.contains(pair.first);
+        if((!bodyMaterials.contains(pair.second) && !projectileImpact) || s.impactSounds.contains(name))continue;
         const auto* sound=impactTemplates.find(name);
-        if(!sound)throw std::runtime_error("Missing impact sound template "+name);
-        s.impactSounds.emplace(name,loadVoiceBank(s.files,*sound));
+        if(!sound){
+            if(bodyMaterials.contains(pair.second) || (terrainSurfaces.contains(pair.second) && projectileImpact))
+                throw std::runtime_error("Missing impact sound template "+name);
+            continue;
+        }
+        try{s.impactSounds.emplace(name,loadVoiceBank(s.files,*sound));}
+        catch(...){
+            if(bodyMaterials.contains(pair.second) || (terrainSurfaces.contains(pair.second) && projectileImpact))throw;
+        }
     }
 
     s.applySoldier(2,s.equipment.selectedKit());
@@ -996,7 +1003,9 @@ void Bf2World::advanceGroundDrive(float elapsed,float steering,float throttle,bo
     if(!s.round.running() || s.round.winner() || !std::isfinite(elapsed) || elapsed<0)return;
     if(suppressInput){steering=0;throttle=0;}
     constexpr double tick=1./30.;
-    s.groundSeconds+=elapsed;
+    constexpr int maxTicksPerCall=10;
+    s.groundSeconds=std::min(s.groundSeconds+double(elapsed),tick*maxTicksPerCall);
+    int groundSteps=0;
     bool moved=false;
     auto collideHull=[&](auto& chassis,const auto& spec,auto& impacts){
         // PC moving-mesh vertex pass: the origin includes the authored collision-centre offset.
@@ -1040,7 +1049,7 @@ void Bf2World::advanceGroundDrive(float elapsed,float steering,float throttle,bo
             if(s.occupiedVehicle==i){s.previous=s.body.position;s.body.position=asset.position;}
             moved=true;
     };
-    while(s.groundSeconds>=tick){
+    while(s.groundSeconds>=tick && groundSteps++<maxTicksPerCall){
         s.groundSeconds-=tick;
         const double simulationSeconds=++s.groundTicks*tick;
         for(size_t i=0;i<s.assets.size();++i){
@@ -1186,14 +1195,16 @@ void Bf2World::advanceAircraftDrive(float elapsed,float throttleStick,bool suppr
     else if(rightStick)s.pilotMouse.sample(elapsed,rightStick->x,rightStick->y,rightStick->speed,suppressInput || rightStick->utility);
     else if(suppressInput)s.pilotMouse={};
     constexpr double tick=1.0/30.0;
-    s.engineSeconds+=elapsed;
+    constexpr int maxTicksPerCall=10;
+    s.engineSeconds=std::min(s.engineSeconds+double(elapsed),tick*maxTicksPerCall);
+    int engineSteps=0;
     bool moved=false;
     const auto* pilotMap=&s.pilotMouseMap;
     if(occupiedSeat()==0){
         const auto body=s.jetBodies.find(s.assets[*s.occupiedVehicle].spawner);
         if(body!=s.jetBodies.end() && !body->second.chassis.helicopter.joints.empty())pilotMap=&s.helicopterMouseMap;
     }
-    while(s.engineSeconds>=tick){
+    while(s.engineSeconds>=tick && engineSteps++<maxTicksPerCall){
         s.jetBoostSprites.clear();
         s.engineSeconds-=tick;
         const std::array cameraInput{s.cameraMouseMap.axis(s.cameraMouseCounts,s.cameraMouseMap.rollAxis),
@@ -1230,9 +1241,12 @@ void Bf2World::advanceAircraftDrive(float elapsed,float throttleStick,bool suppr
                     }
                 }
                 const auto inputs=powered && !suppressInput?axes:JetPilotAxes{};
-                if(powered && !drives->second.empty() && std::getenv("BF2_JET_NATIVE_TRACE")){
+#if !defined(__ANDROID__)
+                static const bool jetTraceEnabled=std::getenv("BF2_JET_NATIVE_TRACE")!=nullptr;
+                if(powered && !drives->second.empty() && jetTraceEnabled){
                     std::printf("APPLIED %s %.9g %.9g %.9g %.9g %d\n",craft.templateName.c_str(),throttle,inputs.yaw,inputs.pitch,inputs.roll,suppressInput);
                 }
+#endif
                 chassis.advanceJoints(spec,inputs.yaw,[&](auto p){
                     return std::max(s.level.terrain.seaLevel,s.level.groundContactAt(p).height);
                 });
@@ -1742,6 +1756,10 @@ EncounterFrame Bf2World::stepEncounter(float dt,WorldPoint head){
                 if(cp.definition().unableToChangeTeam)continue;
                 float d=obf2::length(cp.definition().position-actor.feet)+(cp.owner()==actor.team?10000.f:0.f);
                 if(d<score){score=d;best=&cp;}
+            }
+            if(!best){
+                if(!s.round.flags().empty())best=&s.round.flags().front();
+                else return std::pair{0,actor.feet};
             }
             const auto& def=best->definition();
             return std::pair{def.id,best->inside(actor.feet)?actor.feet:def.position};

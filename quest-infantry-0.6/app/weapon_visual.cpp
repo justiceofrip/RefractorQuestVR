@@ -390,8 +390,9 @@ void WeaponVisual::draw(const XrMatrix4x4f& vp,const XrPosef* left,const WeaponS
         // Simple native VR ammo readout, not a recreation of BF2's HUD layout.
         static const unsigned digits[]={0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f};
         static const float segments[7][4]={{0,1,1,1},{1,1,1,.5f},{1,.5f,1,0},{1,0,0,0},{0,0,0,.5f},{0,.5f,0,1},{0,.5f,1,.5f}};
-        auto digit=[&](int value,float x){for(int s=0;s<7;++s)if(digits[value%10]&(1u<<s))panelLine(x+segments[s][0]*.026f,segments[s][1]*.05f,x+segments[s][2]*.026f,segments[s][3]*.05f,{.35f,1,1});};
-        digit(weapon.ammo/10,-.073f);digit(weapon.ammo,-.038f);panelLine(0,0,.016f,.05f,{.35f,1,1});digit(weapon.spareMagazines,.027f);
+        auto digit=[&](int value,float x){value=std::max(0,value);for(int s=0;s<7;++s)if(digits[value%10]&(1u<<s))panelLine(x+segments[s][0]*.026f,segments[s][1]*.05f,x+segments[s][2]*.026f,segments[s][3]*.05f,{.35f,1,1});};
+        const int shownAmmo=std::max(0,weapon.ammo),shownMags=std::max(0,weapon.spareMagazines);
+        digit(shownAmmo/10,-.073f);digit(shownAmmo,-.038f);panelLine(0,0,.016f,.05f,{.35f,1,1});digit(shownMags,.027f);
         if(weapon.reloadRemaining>0){float progress=1-weapon.reloadRemaining/weapon.definition.reloadSeconds;panelLine(-.073f,-.02f,.053f,-.02f,{.15f,.22f,.22f});panelLine(-.073f,-.02f,-.073f+.126f*progress,-.02f,{1,.6f,.2f});}
     }
     if(vertices.empty())return;

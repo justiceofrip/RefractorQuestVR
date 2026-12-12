@@ -82,7 +82,8 @@ void ProjectileWorld::build(server::CollisionLibrary& library,const game::Regist
         const auto vertex=[&](unsigned i){const auto v=layer.vertices.at(i);return Vec3f{v.x,v.y,v.z};};
         // SimpleObject retains and transposes the archived basis, including scaled overgrowth.
         int part=staticSurface;
-        if(owner){
+        const bool vehicleShape=owner && layerType==mesh::ColType::Vehicle;
+        if(vehicleShape){
             const auto [it,inserted]=shapeIndices.try_emplace({&layer,owner},unsigned(vehicleShapes.size()));
             if(inserted){
                 auto& shape=vehicleShapes.emplace_back();shape.reserve(layer.faces.size());
@@ -101,7 +102,7 @@ void ProjectileWorld::build(server::CollisionLibrary& library,const game::Regist
         for(unsigned i=0;i<layer.faces.size();++i){
             const auto& face=layer.faces[i];
             triangles.push_back({transformPoint(m,vertex(face.a)),transformPoint(m,vertex(face.b)),transformPoint(m,vertex(face.c)),
-                                 part,owner?int(i):material(face.material)});
+                                 part,vehicleShape?int(i):material(face.material)});
         }
     };
     // Tree/part transforms follow OpenBattlefield2 collision_objects.cpp (MIT).
@@ -113,7 +114,7 @@ void ProjectileWorld::build(server::CollisionLibrary& library,const game::Regist
             const auto* object=registry.find(child.name);if(!object)continue;
             const auto transform=matrix*game::childTransform(child);
             if(const auto* own=library.meshOf(*object)){
-                const auto* owner=layerType==mesh::ColType::Vehicle?object:nullptr;
+                const auto* owner=object;
                 if(const auto* layer=own->validLayer(0,0,layerType))addLayer(*layer,transform,owner);
                 children(*object,*own,transform,owner,depth+1);continue;
             }
@@ -131,7 +132,7 @@ void ProjectileWorld::build(server::CollisionLibrary& library,const game::Regist
             const auto basis=layerType==mesh::ColType::Vehicle?vehicleRotation(r.x,r.y,r.z):rotationYawPitchRoll(r.x,r.y,r.z);
             m=m*basis;
         }
-        const auto* materialOwner=layerType==mesh::ColType::Vehicle?root:nullptr;
+        const auto* materialOwner=root;
         if(const auto* layer=mesh->validLayer(0,0,layerType))addLayer(*layer,m,materialOwner);
         children(*root,*mesh,m,materialOwner,1);
     }

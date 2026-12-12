@@ -65,56 +65,65 @@ def prepare(game, destination, audio_profile=None,levels=None):
                     wanted.update(p.lower() for p in recording[1].split(','))
         # Occupied PlayerControlObject ambient slots use their own original stereo/mono takes.
         cockpit=set()
-        with ZipFile(game/'Objects_server.zip') as scripts:
-            for name in scripts.namelist():
-                if name.lower().startswith('effects/ambient/staticfx/') and name.lower().endswith('.tweak'):
-                    script = scripts.read(name).decode('latin1')
-                    for block in re.split(r'(?im)(?=^ObjectTemplate\.(?:create|activeSafe) )', script):
-                        if not re.match(r'(?i)^ObjectTemplate\.(?:activeSafe|create) Sound \S+_Start\s', block):
-                            continue
-                        if re.search(r'(?im)^ObjectTemplate\.(?:pitchEnvelope|volumeEnvelope)\s', block):
-                            continue
-                        if re.search(r'(?im)^ObjectTemplate\.loopCount[ \t]+0\s*$', block) and re.search(
-                            r'(?im)^ObjectTemplate\.is3dSound[ \t]+1\s*$', block):
-                            recording = re.search(r'(?im)^ObjectTemplate\.soundFilename[ \t]+"([^",]+\.wav)"', block)
-                            if recording:
-                                cockpit.add(recording[1].replace('\\\\', '/').lower())
-                    continue
-                if not (name.lower().startswith('vehicles/') and name.lower().endswith('.tweak')):
-                    continue
-                text=scripts.read(name).decode('latin1')
-                seats={('s_'+seat+'_ambient').lower() for seat in re.findall(
-                    r'(?im)^ObjectTemplate\.(?:activeSafe|create)[ \t]+PlayerControlObject[ \t]+(\S+)',text)}
-                blocks=re.split(r'(?im)(?=^ObjectTemplate\.(?:activeSafe|create) )', text)
-                helicopter_vehicle=re.search(r'(?im)^ObjectTemplate\.vehicleCategory[ \t]+VCHelicopter\s*$',text)
-                engine_sounds=set()
-                horn_sounds=set()
-                for block in blocks:
-                    if re.match(r'(?i)^ObjectTemplate\.(?:activeSafe|create) Engine ',block):
-                        helicopter=re.search(r'(?im)^ObjectTemplate\.setEngineType[ \t]+c_ETHelicopter\s*$',block)
-                        new_car=(re.search(r'(?im)^ObjectTemplate\.setEngineType[ \t]+c_ETNewCar2\s*$',block)
-                                 and re.search(r'(?im)^ObjectTemplate\.audio\.newStyleAudio[ \t]+1\s*$',block))
-                        fixed_wing=re.search(r'(?im)^ObjectTemplate\.setEngineType[ \t]+c_ETPlane\s*$',block)
-                        if (helicopter_vehicle and helicopter) or fixed_wing or new_car:
-                            engine_sounds.update(s.lower() for s in re.findall(
-                                r'(?im)^ObjectTemplate\.addTemplate[ \t]+(S_[^\s]+_(?:Idle|Rpm1|Rpm2|Load))\s*$', block))
-                    if re.match(r'(?i)^ObjectTemplate\.(?:activeSafe|create) GenericFireArm Car_horn\s',block):
-                        horn_sounds.update(s.lower() for s in re.findall(
-                            r'(?im)^ObjectTemplate\.addTemplate[ \t]+(S_Car_horn_Fire(?:1P(?:_Outdoor)?|3P))\s*$',block))
-                for block in blocks:
-                    sound=re.match(r'(?i)^ObjectTemplate\.(?:activeSafe|create) Sound (\S+)\s',block)
-                    if not sound: continue
-                    name=sound[1].lower()
-                    if name not in seats and name not in engine_sounds and name not in horn_sounds: continue
-                    match=re.search(r'(?im)^ObjectTemplate\.soundFilename[ \t]+"([^"]+)"', block)
-                    if match:
-                        extension='.ogg' if name in seats else '.wav'
-                        cockpit.update(p.lower() for p in match[1].split(',')
-                                       if p.lower().startswith('objects/') and p.lower().endswith(extension))
-        with ZipFile(game/'Objects_client.zip') as client:
-            client_names={('objects/'+n).lower():n for n in client.namelist()}
-            for name in sorted(cockpit):
-                out.writestr(name,client.read(client_names[name]))
+        server_archives=[p for p in (game/'Objects_server.zip', game/'Booster_server.zip') if p.is_file()]
+        for server_zip in server_archives:
+            with ZipFile(server_zip) as scripts:
+                for name in scripts.namelist():
+                    if name.lower().startswith('effects/ambient/staticfx/') and name.lower().endswith('.tweak'):
+                        script = scripts.read(name).decode('latin1')
+                        for block in re.split(r'(?im)(?=^ObjectTemplate\.(?:create|activeSafe) )', script):
+                            if not re.match(r'(?i)^ObjectTemplate\.(?:activeSafe|create) Sound \S+_Start\s', block):
+                                continue
+                            if re.search(r'(?im)^ObjectTemplate\.(?:pitchEnvelope|volumeEnvelope)\s', block):
+                                continue
+                            if re.search(r'(?im)^ObjectTemplate\.loopCount[ \t]+0\s*$', block) and re.search(
+                                r'(?im)^ObjectTemplate\.is3dSound[ \t]+1\s*$', block):
+                                recording = re.search(r'(?im)^ObjectTemplate\.soundFilename[ \t]+"([^",]+\.wav)"', block)
+                                if recording:
+                                    cockpit.add(recording[1].replace('\\', '/').lower())
+                        continue
+                    if not (name.lower().startswith('vehicles/') and name.lower().endswith('.tweak')):
+                        continue
+                    text=scripts.read(name).decode('latin1')
+                    seats={('s_'+seat+'_ambient').lower() for seat in re.findall(
+                        r'(?im)^ObjectTemplate\.(?:activeSafe|create)[ \t]+PlayerControlObject[ \t]+(\S+)',text)}
+                    blocks=re.split(r'(?im)(?=^ObjectTemplate\.(?:activeSafe|create) )', text)
+                    helicopter_vehicle=re.search(r'(?im)^ObjectTemplate\.vehicleCategory[ \t]+VCHelicopter\s*$',text)
+                    engine_sounds=set()
+                    horn_sounds=set()
+                    for block in blocks:
+                        if re.match(r'(?i)^ObjectTemplate\.(?:activeSafe|create) Engine ',block):
+                            helicopter=re.search(r'(?im)^ObjectTemplate\.setEngineType[ \t]+c_ETHelicopter\s*$',block)
+                            new_car=(re.search(r'(?im)^ObjectTemplate\.setEngineType[ \t]+c_ETNewCar2\s*$',block)
+                                     and re.search(r'(?im)^ObjectTemplate\.audio\.newStyleAudio[ \t]+1\s*$',block))
+                            fixed_wing=re.search(r'(?im)^ObjectTemplate\.setEngineType[ \t]+c_ETPlane\s*$',block)
+                            if (helicopter_vehicle and helicopter) or fixed_wing or new_car:
+                                engine_sounds.update(s.lower() for s in re.findall(
+                                    r'(?im)^ObjectTemplate\.addTemplate[ \t]+(S_[^\s]+_(?:Idle|Rpm1|Rpm2|Load))\s*$', block))
+                        if re.match(r'(?i)^ObjectTemplate\.(?:activeSafe|create) GenericFireArm Car_horn\s',block):
+                            horn_sounds.update(s.lower() for s in re.findall(
+                                r'(?im)^ObjectTemplate\.addTemplate[ \t]+(S_Car_horn_Fire(?:1P(?:_Outdoor)?|3P))\s*$',block))
+                    for block in blocks:
+                        sound=re.match(r'(?i)^ObjectTemplate\.(?:activeSafe|create) Sound (\S+)\s',block)
+                        if not sound: continue
+                        name=sound[1].lower()
+                        if name not in seats and name not in engine_sounds and name not in horn_sounds: continue
+                        match=re.search(r'(?im)^ObjectTemplate\.soundFilename[ \t]+"([^"]+)"', block)
+                        if match:
+                            extension='.ogg' if name in seats else '.wav'
+                            cockpit.update(p.replace('\\', '/').lower() for p in match[1].split(',')
+                                           if p.replace('\\', '/').lower().startswith('objects/') and p.lower().endswith(extension))
+        client_archives=[p for p in (game/'Objects_client.zip', game/'Booster_client.zip') if p.is_file()]
+        client_map={}
+        for cz in client_archives:
+            with ZipFile(cz) as client:
+                for n in client.namelist():
+                    client_map[('objects/'+n).lower()]=(cz,n)
+        for name in sorted(cockpit):
+            if name in client_map:
+                cz,member=client_map[name]
+                with ZipFile(cz) as client:
+                    out.writestr(name,client.read(member))
         out.write(game/'Settings/Sound.con','Settings/Sound.con')
         defaults = (game/'Settings/Profiles/Default/Sound.con').read_text()
         volume = float(re.search(r'(?im)^game\.setMenuMusicVolume\s+(\d+)', defaults)[1])/100

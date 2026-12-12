@@ -45,8 +45,17 @@ public:
                 }
             }
             if(!event.clip)continue;
-            auto* target=&voices.front();
+            Voice* target=nullptr;
             for(auto& voice:voices)if(!voice.event.clip){target=&voice;break;}
+            if(!target){
+                // Steal the quietest / most-finished non-HeldItem voice instead of thrashing slot 0.
+                float bestScore=1e30f;
+                for(auto& voice:voices){
+                    const float heldBonus=(voice.event.group==Group::HeldItem||voice.event.group==Group::Menu)?10.f:0.f;
+                    const float score=heldBonus+voice.event.gain-float(voice.frame)*1e-6f;
+                    if(score<bestScore){bestScore=score;target=&voice;}
+                }
+            }
             *target={event,0,delay,-1};
         }
         read.store(start,std::memory_order_release);

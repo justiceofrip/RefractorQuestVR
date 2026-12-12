@@ -745,8 +745,9 @@ struct App{
   }else if(world){manualReload.cancel();heldVisual.reset();world->pauseWeapon();if(audioFocused&&ui!=Ui::Deployment){audio.silence();audioFocused=false;}}
   if(world && sessionActive && focused && resumed && headValid && (ui==Ui::Playing||ui==Ui::Deployment)){
    world->advanceCountermeasures(dt,vehicleInput.countermeasure);
+   audio.recoverIfDisconnected();
    auto before=world->deploymentSerial();
-   float roundElapsed=lastRoundTime?float(std::max(0.,(state.predictedDisplayTime-lastRoundTime)*1e-9)):0.f;
+   float roundElapsed=lastRoundTime?float(std::clamp((state.predictedDisplayTime-lastRoundTime)*1e-9,0.,0.1)):0.f;
    lastRoundTime=state.predictedDisplayTime;
    const bool sameDriver=ui==Ui::Playing&&driverIndex&&world->occupiedSeat()==0&&driverIndex==world->occupiedVehicleIndex();
    const auto listenerPose=worldPose(head.pose);

@@ -42,13 +42,19 @@ public:
     void suspend(){music.setFocused(false);muteAmbience();silence();voices.cancel(GameVoices::Group::Menu);}
     void stopHeld(){voices.cancel(GameVoices::Group::HeldItem);}
     void silence(){helicopters.mute();horn.mute();cars.mute();cabin.mute();stopHeld();voices.cancel(GameVoices::Group::World);}
+    void recoverIfDisconnected();
     void stop();
 private:
     static aaudio_data_callback_result_t callback(AAudioStream*,void*,void*,int32_t);
+    static void errorCallback(AAudioStream*,void*,aaudio_result_t);
     AAudioStream* stream=nullptr;
     GameVoices voices;
     VehicleCabinPlayer cabin;
     const VehicleCabinBank* cabinBank=nullptr;
+    const HelicopterSoundBank* rotorBankRef=nullptr;
+    const FixedWingSoundBank* jetBankRef=nullptr;
+    std::size_t carSpawners=0;
+    std::atomic<bool> streamLost{false};
     std::atomic<float> effectsVolume{1.f};
     int sampleRate=48000;
     MapAmbientPlayer ambientPlayer;

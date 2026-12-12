@@ -49,7 +49,7 @@ def write_json(path, data):
     Path(f.name).replace(path)
 
 
-def source(game):
+def source(game, *, base_only=False):
     game = game.expanduser().resolve()
     if (game / 'mods/bf2').is_dir():
         game = game / 'mods/bf2'
@@ -58,7 +58,7 @@ def source(game):
     missing = [name for name in CORE if not (game / name).is_file()]
     if missing:
         raise ValueError('Original Battlefield 2 files are missing: ' + ', '.join(missing))
-    maps = discover_source_levels(game, base_only=True)
+    maps = discover_source_levels(game, base_only=base_only)
     if not maps:
         raise ValueError('No supported original BF2 single-player maps found in the selected installation.')
     return game, maps
@@ -146,9 +146,9 @@ def usb_device():
         fields = line.split()
         if len(fields) >= 2 and fields[:2] == [serial, 'device']:
             model = next((s.removeprefix('model:') for s in fields if s.startswith('model:')), '')
-            if model.casefold().removeprefix('meta_') in ('quest_3', 'quest_3s'):
+            if model.casefold().removeprefix('meta_') in ('quest_2', 'quest_pro', 'quest_3', 'quest_3s'):
                 return serial, model.replace('_', ' ')
-    raise RuntimeError('Connect one Quest 3 or Quest 3S by USB, enable developer mode and allow USB debugging.')
+    raise RuntimeError('Connect one Meta Quest headset by USB, enable developer mode and allow USB debugging.')
 
 
 @contextmanager
@@ -182,9 +182,9 @@ def install_prepared(directory, cache, serial):
         adb.serial = previous_serial
 
 
-def run(command, game_path, probe=False, *, cache=None):
+def run(command, game_path, probe=False, *, cache=None, base_only=False):
     cache = default_cache() if cache is None else cache
-    game, levels = source(game_path)
+    game, levels = source(game_path, base_only=base_only)
     build = build_info()
     stamp = source_stamp(game, levels)
     record = cache_record(cache, game, build)
@@ -207,7 +207,7 @@ def run(command, game_path, probe=False, *, cache=None):
             data = record.parent / 'data'
             print('Importing original game files. Large maps can take several minutes each.', flush=True)
             subprocess.run([sys.executable, '-u', str(TOOLS / 'prepare_installed.py'), str(game),
-                            '--base-only', '--output', str(data)], check=True)
+                            *(['--base-only'] if base_only else []), '--output', str(data)], check=True)
             if not manifest_ok(data, levels):
                 raise ValueError('The data import did not produce the complete original map selection.')
             register(record, data, stamp)
@@ -223,9 +223,10 @@ def main():
     parser.add_argument('command', choices=('status', 'prepare', 'install'))
     parser.add_argument('--game', required=True, type=Path)
     parser.add_argument('--probe', action='store_true', help='Include the USB headset in status')
+    parser.add_argument('--base-only', action='store_true', help='Exclude Euro Force and Armored Fury booster maps')
     args = parser.parse_args()
     try:
-        run(args.command, args.game, args.probe)
+        run(args.command, args.game, args.probe, base_only=args.base_only)
     except (OSError, EOFError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         print('Standalone setup stopped: ' + str(exc), flush=True)
         return 1

@@ -32,13 +32,19 @@ with zipfile.ZipFile(unsigned,'a',zipfile.ZIP_DEFLATED) as z:
             z.writestr('assets/reload_audio/'+filename,data)
     z.write(panel_atlas,'assets/vr-panel.bfg')
     z.write(panel_atlas.with_name('seat-wheel.rgba'),'assets/seat-wheel.rgba',compress_type=zipfile.ZIP_DEFLATED)
-    z.write(BUILD/'libbf2quest.so','lib/arm64-v8a/libbf2quest.so')
-    z.write(ROOT/'flash-runtime/target/aarch64-linux-android/release/libobf2_flash.so','lib/arm64-v8a/libobf2_flash.so')
-    z.write(TC/'openxr_loader_for_android-1.1.63/prefab/modules/openxr_loader/libs/android.arm64-v8a/libopenxr_loader.so','lib/arm64-v8a/libopenxr_loader.so')
-run(BT/'zipalign.exe','-f','4',unsigned,aligned)
+    z.write(BUILD/'libbf2quest.so','lib/arm64-v8a/libbf2quest.so',compress_type=zipfile.ZIP_STORED)
+    z.write(ROOT/'flash-runtime/target/aarch64-linux-android/release/libobf2_flash.so','lib/arm64-v8a/libobf2_flash.so',compress_type=zipfile.ZIP_STORED)
+    z.write(TC/'openxr_loader_for_android-1.1.63/prefab/modules/openxr_loader/libs/android.arm64-v8a/libopenxr_loader.so','lib/arm64-v8a/libopenxr_loader.so',compress_type=zipfile.ZIP_STORED)
+run(BT/'zipalign.exe','-P','16','-f','4',unsigned,aligned)
 key=Path(os.environ.get('BF2_QUEST_KEYSTORE',Path.home()/'.android/debug.keystore'))
 if not key.is_file(): raise SystemExit('Set BF2_QUEST_KEYSTORE to your own keystore before signing.')
-run(JDK/'bin/java.exe','-jar',BT/'lib/apksigner.jar','sign','--ks',key,'--ks-key-alias',os.environ.get('BF2_QUEST_ALIAS','androiddebugkey'),'--out',apk,aligned)
+sign_cmd=[JDK/'bin/java.exe','-jar',BT/'lib/apksigner.jar','sign','--ks',key,'--ks-key-alias',os.environ.get('BF2_QUEST_ALIAS','androiddebugkey')]
+ks_pass=os.environ.get('BF2_QUEST_KS_PASS','pass:android' if key.name=='debug.keystore' else '')
+key_pass=os.environ.get('BF2_QUEST_KEY_PASS',ks_pass)
+if ks_pass: sign_cmd+=['--ks-pass',ks_pass]
+if key_pass: sign_cmd+=['--key-pass',key_pass]
+sign_cmd+=['--out',apk,aligned]
+run(*sign_cmd)
 run(JDK/'bin/java.exe','-jar',BT/'lib/apksigner.jar','verify','--verbose',apk)
 run(BT/'zipalign.exe','-c','4',apk);run(BT/'aapt2.exe','dump','badging',apk)
 report={'apk':apk.name,'bytes':apk.stat().st_size,'sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'architecture':'arm64-v8a','version':7,'deviceTested':False,'purpose':'Standalone multi-map development build'}

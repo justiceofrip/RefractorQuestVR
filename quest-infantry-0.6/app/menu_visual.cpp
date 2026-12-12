@@ -5,7 +5,7 @@ namespace {
 void upload(GLuint& id,unsigned width,unsigned height,const std::vector<std::uint8_t>& rgba,bool allocate){
     if(rgba.size()!=size_t(width)*height*4||!width||!height)throw std::runtime_error("Incomplete menu image");
     if(!id){glGenTextures(1,&id);allocate=true;}glBindTexture(GL_TEXTURE_2D,id);
-    if(allocate){glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,width,height,0,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
+    if(allocate){glTexImage2D(GL_TEXTURE_2D,0,GL_SRGB8_ALPHA8,width,height,0,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
     }else glTexSubImage2D(GL_TEXTURE_2D,0,0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());

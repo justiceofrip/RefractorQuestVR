@@ -119,7 +119,17 @@ void MenuMusic::load(const std::filesystem::path& directory){
     std::istringstream rows(*index),initial(*defaults);
     float gain=0;
     readVolume(initial,gain);
-    std::ifstream profile(directory/"menu-profile/Profiles/0001/Audio.con");
+    std::string activeProfile="0001";
+    if(std::ifstream global(directory/"menu-profile/Profiles/Global.con");global){
+        std::string line;
+        while(std::getline(global,line)){
+            if(line.find("setDefaultUser")!=std::string::npos){
+                auto q0=line.find('"'),q1=q0==std::string::npos?q0:line.find('"',q0+1);
+                if(q0!=std::string::npos && q1!=std::string::npos && q1>q0+1)activeProfile=line.substr(q0+1,q1-q0-1);
+            }
+        }
+    }
+    std::ifstream profile(directory/"menu-profile/Profiles"/activeProfile/"Audio.con");
     readVolume(profile,gain);s->volume=gain;
     std::string key,path;
     std::map<std::string,unsigned> ids;

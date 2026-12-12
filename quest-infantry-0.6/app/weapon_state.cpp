@@ -338,6 +338,7 @@ WeaponDefinition loadItemDefinition(const obf2::game::Registry& registry,obf2::F
     d.pelletDeviation=number("deviation","subprojectiledev",0);
     d.baseDeviation=number("deviation","mindev",0);
     d.abilityStrength=number("ammo","abilitystrength",0);d.abilityRadius=number("ammo","abilityradius",0);
+    d.burstSize=std::max(1,int(number("fire","burstsize",3)));
     d.fireModes.clear();if(auto* fire=gun->component("fire")){auto it=fire->properties.find("addfirerate");if(it!=fire->properties.end())for(auto& p:it->second)if(auto mode=p.asInt();mode&&*mode>=0&&*mode<=2)d.fireModes.push_back(*mode);}
     if(d.fireModes.empty())d.fireModes.push_back(0);
     d.muzzle={0,0,.15f};
@@ -345,6 +346,7 @@ WeaponDefinition loadItemDefinition(const obf2::game::Registry& registry,obf2::F
     for(const auto& child:gun->children)if(child.name.starts_with("e_muzz")&&child.hasPosition){d.muzzle={child.position.x,child.position.y,child.position.z};break;}
     auto* projectile=registry.find(d.projectile);if(!projectile)throw std::runtime_error("Projectile missing for "+name);
     d.damage=projectile->number("damage").value_or(0);
+    d.gravityModifier=projectile->number("gravityModifier").value_or(0);
     d.projectileMaterial=int(projectile->number("material").value_or(-1));
     d.tracer.mesh=obf2::normalizeAssetPath(projectile->text("tracerTemplate"));
     d.tracer.interval=int(projectile->number("tracerInterval").value_or(1));
@@ -452,7 +454,7 @@ WeaponFrame WeaponState::advance(float elapsed,bool trigger,bool reload,bool can
        ammo==0 && reserve() && cooldown<=0 && minimumReloadRemaining<=0)ammo=definition.capacity;
     if(!manualOwnsReload&&(reload||((definition.autoReload||autoReloadEnabled)&&ammo==0))&&reloadRemaining==0&&minimumReloadRemaining==0&&definition.capacity>0&&ammo<definition.capacity&&reserve()&&definition.reloadSeconds>0){reloadRemaining=definition.reloadSeconds+definition.firstReloadExtra;result.reloadStarted=true;burst=0;}
     int mode=definition.fireModes[fireMode%definition.fireModes.size()];
-    if(pressed&&mode==1&&reloadRemaining==0&&cooldown<=0)burst=3;
+    if(pressed&&mode==1&&reloadRemaining==0&&cooldown<=0)burst=unsigned(std::max(1,definition.burstSize));
     const bool firing=!releaseRequired&&(mode==2?trigger:(mode==1?burst>0:pressed));
     if(firing&&reloadRemaining==0&&cooldown<=0&&definition.rpm>0){
         if(!canUse){result.empty=pressed;burst=0;return result;}

@@ -141,38 +141,44 @@ const FIELDS:&[Field]=&[
     Field{name:"MaxBots",initial:15.,min:0.,max:255.,boolean:false,opacity:false},
     Field{name:"MaxBotsIncludeHumans",initial:1.,min:0.,max:1.,boolean:true,opacity:false},
 ];
-struct Settings {values:Vec<f64>,rgba:[u8;4],dirty:bool}
+struct Settings {profile_id:String,values:Vec<f64>,rgba:[u8;4],dirty:bool}
 fn path()->PathBuf {docs_dir().join("Profiles").join(&profile().id).join("General.con")}
-fn state()->&'static Mutex<Settings>{
-    static ONCE:OnceLock<Mutex<Settings>>=OnceLock::new();
-    ONCE.get_or_init(||{
-        let mut result=Settings{values:FIELDS.iter().map(|f|f.initial).collect(),rgba:[255,255,0,204],dirty:false};
-        if let Ok(text)=std::fs::read_to_string(path()){
-            for line in text.lines(){
-                let mut words=line.split_whitespace();let Some(key)=words.next().and_then(|s|s.strip_prefix("GeneralSettings.set"))else{continue;};
-                if key=="CrosshairColor"{
-                    let values:Vec<_>=words.filter_map(|s|s.parse::<u8>().ok()).collect();
-                    if values.len()==4{result.rgba.copy_from_slice(&values);}continue;
-                }
-                if let Some((i,f))=FIELDS.iter().enumerate().find(|(_,f)|f.name==key){
-                    if let Some(n)=words.next().and_then(|s|s.parse::<f64>().ok()).filter(|v|v.is_finite()){
-                        result.values[i]=(if f.opacity{1.-n/255.}else{n}).clamp(f.min,f.max);
-                    }
+fn load_settings(profile_id:String)->Settings{
+    let mut result=Settings{profile_id,values:FIELDS.iter().map(|f|f.initial).collect(),rgba:[255,255,0,204],dirty:false};
+    if let Ok(text)=std::fs::read_to_string(path()){
+        for line in text.lines(){
+            let mut words=line.split_whitespace();let Some(key)=words.next().and_then(|s|s.strip_prefix("GeneralSettings.set"))else{continue;};
+            if key=="CrosshairColor"{
+                let values:Vec<_>=words.filter_map(|s|s.parse::<u8>().ok()).collect();
+                if values.len()==4{result.rgba.copy_from_slice(&values);}continue;
+            }
+            if let Some((i,f))=FIELDS.iter().enumerate().find(|(_,f)|f.name==key){
+                if let Some(n)=words.next().and_then(|s|s.parse::<f64>().ok()).filter(|v|v.is_finite()){
+                    result.values[i]=(if f.opacity{1.-n/255.}else{n}).clamp(f.min,f.max);
                 }
             }
         }
-        Mutex::new(result)
-    })
+    }
+    result
+}
+fn state()->std::sync::MutexGuard<'static,Settings>{
+    static ONCE:OnceLock<Mutex<Settings>>=OnceLock::new();
+    let current_id=profile().id.clone();
+    let mut guard=ONCE.get_or_init(||Mutex::new(load_settings(current_id.clone()))).lock().unwrap();
+    if guard.profile_id!=current_id{
+        *guard=load_settings(current_id);
+    }
+    guard
 }
 fn get<'gc>(name:&str)->Value<'gc>{
-    let i=FIELDS.iter().position(|f|f.name==name).unwrap();let value=state().lock().unwrap().values[i];
+    let i=FIELDS.iter().position(|f|f.name==name).unwrap();let value=state().values[i];
     if FIELDS[i].boolean{Value::from(value!=0.)}else{Value::from(value)}
 }
 fn set<'gc>(name:&str,activation:&mut Activation<'_,'gc>,args:&[Value<'gc>])->Result<Value<'gc>,Error<'gc>>{
     let i=FIELDS.iter().position(|f|f.name==name).unwrap();let f=&FIELDS[i];
     let Some(value)=args.first()else{return Ok(Value::Undefined);};
     let n=if f.boolean{if value.as_bool(activation.swf_version()){1.}else{0.}}else{value.coerce_to_f64(activation)?};
-    if n.is_finite(){let n=n.clamp(f.min,f.max);let mut s=state().lock().unwrap();if s.values[i]!=n{s.values[i]=n;s.dirty=true;}}
+    if n.is_finite(){let n=n.clamp(f.min,f.max);let mut s=state();if s.values[i]!=n{s.values[i]=n;s.dirty=true;}}
     Ok(Value::Undefined)
 }
 macro_rules! field {
@@ -188,17 +194,17 @@ field!(get_vote,set_vote,"OutOfVoting");field!(get_quit,set_quit,"ConfirmQuit");
 field!(get_reverse,set_reverse,"ItemSelectionReverseItems");field!(get_connection,set_connection,"ConnectionType");
 field!(get_skill,set_skill,"BotSkill");field!(get_bots,set_bots,"MaxBots");field!(get_includes,set_includes,"MaxBotsIncludeHumans");
 fn get_color<'gc>(_:&mut Activation<'_,'gc>,_:Object<'gc>,_:&[Value<'gc>])->Result<Value<'gc>,Error<'gc>>{
-    let c=state().lock().unwrap().rgba;
+    let c=state().rgba;
     Ok(Value::from(((c[3]as u32)<<24|(c[0]as u32)<<16|(c[1]as u32)<<8|c[2]as u32)as f64))
 }
 fn set_color<'gc>(a:&mut Activation<'_,'gc>,_:Object<'gc>,v:&[Value<'gc>])->Result<Value<'gc>,Error<'gc>>{
     if v.len()<3{return Ok(Value::Undefined);}
-    let mut color=state().lock().unwrap().rgba;
+    let mut color=state().rgba;
     for(i,value)in v.iter().take(4).enumerate(){let n=value.coerce_to_f64(a)?;if !n.is_finite(){return Ok(Value::Undefined);}color[i]=n.round().clamp(0.,255.)as u8;}
-    let mut s=state().lock().unwrap();if s.rgba!=color{s.rgba=color;s.dirty=true;}Ok(Value::Undefined)
+    let mut s=state();if s.rgba!=color{s.rgba=color;s.dirty=true;}Ok(Value::Undefined)
 }
 fn apply<'gc>(_:&mut Activation<'_,'gc>,_:Object<'gc>,_:&[Value<'gc>])->Result<Value<'gc>,Error<'gc>>{
-    let mut s=state().lock().unwrap();
+    let mut s=state();
     // Coalesce menu setup's many apply calls into one current host notification.
     let mut command=String::from("general");for v in &s.values{command.push_str(&format!(" {v}"));}for v in s.rgba{command.push_str(&format!(" {v}"));}
     let mut queue=commands().lock().unwrap();queue.retain(|c|!c.starts_with("general "));queue.push(command);drop(queue);
@@ -216,7 +222,7 @@ fn apply<'gc>(_:&mut Activation<'_,'gc>,_:Object<'gc>,_:&[Value<'gc>])->Result<V
     s.dirty=false;Ok(true.into())
 }
 fn reset<'gc>(a:&mut Activation<'_,'gc>,o:Object<'gc>,v:&[Value<'gc>])->Result<Value<'gc>,Error<'gc>>{
-    {let mut s=state().lock().unwrap();s.values=FIELDS.iter().map(|f|f.initial).collect();s.rgba=[255,255,0,204];s.dirty=true;}apply(a,o,v)
+    {let mut s=state();s.values=FIELDS.iter().map(|f|f.initial).collect();s.rgba=[255,255,0,204];s.dirty=true;}apply(a,o,v)
 }
 pub(super) fn decimals<'gc>(a:&mut Activation<'_,'gc>,_:Object<'gc>,args:&[Value<'gc>])->Result<Value<'gc>,Error<'gc>>{
     let n=args.first().unwrap_or(&Value::Undefined).coerce_to_f64(a)?;

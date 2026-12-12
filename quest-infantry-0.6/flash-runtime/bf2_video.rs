@@ -118,7 +118,7 @@ fn cancel<'gc>(_:&mut Activation<'_,'gc>,_:Object<'gc>,_:&[Value<'gc>])->Result<
 fn boot<'gc>(_:&mut Activation<'_,'gc>,_:Object<'gc>,_:&[Value<'gc>])->Result<Value<'gc>,Error<'gc>>{state().applied.publish();Ok(false.into())}
 fn no<'gc>(_:&mut Activation<'_,'gc>,_:Object<'gc>,_:&[Value<'gc>])->Result<Value<'gc>,Error<'gc>>{Ok(false.into())}
 fn apply<'gc>(_:&mut Activation<'_,'gc>,_:Object<'gc>,_:&[Value<'gc>])->Result<Value<'gc>,Error<'gc>>{
-    let mut s=state();if session::game_running(){return Ok(true.into());}
+    let mut s=state();
     if s.applied==s.draft{return Ok(false.into());}
     if let Err(err)=s.draft.save(&s.path){tracing::error!(target:"bf2_bridge","Saving Video.con: {err}");return Ok(false.into());}
     s.applied=s.draft.clone();s.applied.publish();Ok(true.into())

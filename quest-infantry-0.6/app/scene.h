@@ -124,6 +124,9 @@ void main(){vec4 c=texture(image,tex);if(c.a<alphaCutoff)discard;float light=mix
     glUniform1f(alphaCutoffLoc,b.material==1?-1.f:b.material==2?1.e-7f:0.f);
     if(b.material==1){glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glDepthMask(GL_FALSE);}
     else{glDisable(GL_BLEND);glDepthMask(GL_TRUE);}
+   }else{
+    glUniform1f(alphaCutoffLoc,glossInAlpha?0.f:.35f);
+    glDisable(GL_BLEND);glDepthMask(GL_TRUE);
    }
    if(tracked){XrVector3f one{1,1,1};XrMatrix4x4f_CreateTranslationRotationScale(&model,&tracked->position,&tracked->orientation,&one);}
    XrMatrix4x4f_Multiply(&mvp,&vp,&model);glUniformMatrix4fv(mvpLoc,1,GL_FALSE,mvp.m);glUniformMatrix4fv(modelLoc,1,GL_FALSE,model.m);glUniform1f(unlitLoc,(b.kind==2||b.kind==4)?1.f:0.f);glBindTexture(GL_TEXTURE_2D,textures[b.texture]);glBindVertexArray(b.vao);glDrawElements(GL_TRIANGLES,b.count,GL_UNSIGNED_INT,nullptr);++drawnBatches;drawnTriangles+=b.count/3;
@@ -153,5 +156,5 @@ void main(){vec4 c=texture(image,tex);if(c.a<alphaCutoff)discard;float light=mix
   XrPosef pose{{0,std::sin(yaw*.5f),0,std::cos(yaw*.5f)},at};
   draw(vp,&pose,nullptr,true,false,model,true);
  }
- void destroy(){if(map){map->destroy();map.reset();}for(auto& b:batches){glDeleteVertexArrays(1,&b.vao);glDeleteBuffers(1,&b.vbo);glDeleteBuffers(1,&b.ibo);}for(auto t:textures)glDeleteTextures(1,&t);if(program)glDeleteProgram(program);}
+ void destroy(){if(map){map->destroy();map.reset();}for(auto& b:batches){glDeleteVertexArrays(1,&b.vao);glDeleteBuffers(1,&b.vbo);glDeleteBuffers(1,&b.ibo);}batches.clear();for(auto t:textures)glDeleteTextures(1,&t);textures.clear();mipLevels.clear();if(program){glDeleteProgram(program);program=0;}}
 };

@@ -52,7 +52,25 @@ fn winner<'gc>(_:&mut Activation<'_,'gc>,_:Object<'gc>,_:&[Value<'gc>])->Result<
 }
 fn face_team<'gc>(a:&mut Activation<'_,'gc>,_:Object<'gc>,args:&[Value<'gc>])->Result<Value<'gc>,Error<'gc>>{
     let team=args.first().unwrap_or(&Value::Undefined).coerce_to_f64(a)?;
-    Ok(string(a,if team==0.{"mec"}else{"us"}))
+    let s=state().lock().unwrap();
+    let idx=if team==0.{1}else{2};
+    let mut army=if idx==1{"mec".to_string()}else{"us".to_string()};
+    if !s.path.is_empty(){
+        let init_path=std::path::PathBuf::from(&s.path).join("Init.con");
+        if let Ok(text)=std::fs::read_to_string(init_path){
+            let key=format!("gamelogic.setteamname {}",idx);
+            for line in text.lines(){
+                let lower=line.trim().to_ascii_lowercase();
+                if lower.starts_with(&key){
+                    if let Some(name)=line.split('"').nth(1){
+                        army=name.to_ascii_lowercase();
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    Ok(string(a,&army))
 }
 fn tickets<'gc>(a:&mut Activation<'_,'gc>,_:Object<'gc>,args:&[Value<'gc>])->Result<Value<'gc>,Error<'gc>>{
     let team=args.first().unwrap_or(&Value::Undefined).coerce_to_f64(a)?;

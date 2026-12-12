@@ -95,7 +95,8 @@ struct WeaponDefinition {
     // BF2 counts the loaded magazine in ammo.nrOfMags. A negative count is unlimited.
     int startingReserves() const { return magazines>0 ? magazines-1 : magazines; }
     int projectileMaterial=-1;
-    int itemIndex=0,model=0,pellets=1,reloadAmount=0,maxPlaced=5;
+    int itemIndex=0,model=0,pellets=1,reloadAmount=0,maxPlaced=5,burstSize=3;
+    float gravityModifier=0.f;
     float explosionRadius=0,explosionDamage=0,triggerRadius=0,triggerAngle=180,abilityStrength=0,abilityRadius=0;
     float firstReloadExtra=0,lastReloadExtra=0,launchDelay=0,armingTime=0;
     float reviveHealth=0,reviveAiRange=0;

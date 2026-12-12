@@ -17,8 +17,15 @@ def devices():
     with connect() as s:
         request(s,'host:devices-l');return read(s,int(read(s,4),16)).decode()
 def serial():
-    candidates=[line.split()[0] for line in devices().splitlines() if len(line.split())>1 and line.split()[1]=='device' and 'model:Quest_3 ' in line]
-    if len(candidates)!=1:raise RuntimeError('Connect exactly one authorized Quest 3: '+devices())
+    supported={'quest_2','quest_pro','quest_3','quest_3s'}
+    candidates=[]
+    for line in devices().splitlines():
+        fields=line.split()
+        if len(fields)>1 and fields[1]=='device':
+            model=next((f.removeprefix('model:') for f in fields if f.startswith('model:')),'')
+            if model.casefold().removeprefix('meta_') in supported:
+                candidates.append(fields[0])
+    if len(candidates)!=1:raise RuntimeError('Connect exactly one authorized Meta Quest headset: '+devices())
     return candidates[0]
 def transport():
     s=connect();request(s,'host:transport:'+serial());return s

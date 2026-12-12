@@ -83,8 +83,9 @@ def copy_verified(source, name, expected):
 
 def install(*, data_dir=None, apk=None, build_manifest=None, result_file=None):
     data_dir = Path(data_dir) if data_dir is not None else ROOT/'data'
-    apk = Path(apk) if apk is not None else ROOT/'BF2-Quest-Standalone-0.7.apk'
-    build_manifest = Path(build_manifest) if build_manifest is not None else ROOT/'build-manifest.json'
+    default_apk_dir = ROOT/'dist' if (ROOT/'dist/BF2-Quest-Standalone-0.7.apk').is_file() else ROOT
+    apk = Path(apk) if apk is not None else default_apk_dir/'BF2-Quest-Standalone-0.7.apk'
+    build_manifest = Path(build_manifest) if build_manifest is not None else default_apk_dir/'build-manifest.json'
     result_file = Path(result_file) if result_file is not None else ROOT/'install-result.json'
     manifest = json.loads((data_dir/'manifest.json').read_text())
     build = json.loads(build_manifest.read_text())
@@ -97,8 +98,11 @@ def install(*, data_dir=None, apk=None, build_manifest=None, result_file=None):
     activity=adb.shell('dumpsys activity activities | grep topResumedActivity')
     if PKG+'/' in activity:raise RuntimeError('Close BF2 Quest Infantry Test before installing this update. Other apps can remain open.')
     temp='/data/local/tmp/bf2quest-standalone-07-install.apk';adb.push(apk,temp)
-    result=adb.shell('pm install -r '+q(temp));print(result,flush=True)
-    if 'Success' not in result:raise RuntimeError('APK installation failed')
+    try:
+        result=adb.shell('pm install -r '+q(temp));print(result,flush=True)
+        if 'Success' not in result:raise RuntimeError('APK installation failed')
+    finally:
+        adb.shell('rm -f '+q(temp))
     # Internal files avoid the different external-storage mount namespaces of
     # run-as and a normal Android Activity. No VR launch is needed to prepare it.
     result=adb.shell('run-as '+PKG+' mkdir -p '+q(TARGET)+'; echo CREATE_EXIT:$?')
