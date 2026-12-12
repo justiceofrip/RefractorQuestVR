@@ -51,17 +51,17 @@ Requires Visual Studio 2022/2026 C++ Build Tools (with CMake & Ninja) and Python
 powershell -ExecutionPolicy Bypass -File .\Build-Host.ps1
 
 # Also run live integration checks against your local BF2 and BF2142 installs:
-powershell -ExecutionPolicy Bypass -File .\Build-Host.ps1 -Bf2Dir "G:\Battlefield 2" -Bf2142Dir "G:\2142"
+powershell -ExecutionPolicy Bypass -File .\Build-Host.ps1 -Bf2Dir "D:\Games\Battlefield 2" -Bf2142Dir "D:\Games\Battlefield 2142"
 ```
 
 ### Prepare Unified Portal Assets (BF2 + BF2142)
 
 ```powershell
 # Inspect discovered maps in both games:
-python quest-infantry-0.6\prepare_portal.py --status --bf2 "G:\Battlefield 2" --bf2142 "G:\2142"
+python quest-infantry-0.6\prepare_portal.py --status --bf2 "D:\Games\Battlefield 2" --bf2142 "D:\Games\Battlefield 2142"
 
 # Export BF2142 walkers + maps (and optionally full BF2 payload with --prepare-bf2):
-python quest-infantry-0.6\prepare_portal.py --bf2 "G:\Battlefield 2" --bf2142 "G:\2142" --bf2142-level Suez_Canal --bf2142-level Camp_Gibraltar
+python quest-infantry-0.6\prepare_portal.py --bf2 "D:\Games\Battlefield 2" --bf2142 "D:\Games\Battlefield 2142" --bf2142-level Suez_Canal --bf2142-level Camp_Gibraltar
 ```
 
 ### Build & Sideload Quest ARM64 APK
@@ -70,7 +70,7 @@ Set `JAVA_HOME` (JDK 17), `ANDROID_HOME` (SDK 34 + build-tools 34.0.0), `ANDROID
 
 ```powershell
 cd quest-infantry-0.6
-cue-tools\prepare.cmd "G:\Battlefield 2"
+cue-tools\prepare.cmd "D:\Games\Battlefield 2"
 python build_flash.py --android
 python build_android.py
 python install_portal.py --portal-dir prepared-portal

@@ -4,7 +4,7 @@ import json,zipfile,hashlib,argparse,re
 from runtime_payload import discover_source_levels
 ROOT=Path(__file__).resolve().parent
 parser=argparse.ArgumentParser()
-parser.add_argument("--game",type=Path,default=Path("C:/BF2 VR PROJECT/Battlefield 2"))
+parser.add_argument("--game",type=Path,required=True)
 parser.add_argument("--video-profile",type=Path)
 parser.add_argument('--output',type=Path,default=ROOT/'prepared')
 parser.add_argument('--checks',type=Path,default=ROOT/'checks')

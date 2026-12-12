@@ -43,7 +43,7 @@ def prepare_shared(game,out,levels):
 if __name__=='__main__':
     from pack_soldier import pack_soldier
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--game',type=Path,default=Path('C:/BF2 VR PROJECT/Battlefield 2/mods/bf2'))
+    p.add_argument('--game',type=Path,required=True)
     a=p.parse_args()
     out=ROOT/'prepared'
     levels=discover_source_levels(a.game)

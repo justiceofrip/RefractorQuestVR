@@ -4,7 +4,7 @@ import argparse,io,json,struct,zipfile,hashlib
 import numpy as np
 ROOT=Path(__file__).resolve().parent
 parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--mod',type=Path,default=Path('C:/BF2 VR PROJECT/Battlefield 2/mods/bf2'))
+parser.add_argument('--mod',type=Path,required=True)
 parser.add_argument('--army',default='us')
 parser.add_argument('--output',type=Path,default=ROOT/'prepared')
 parser.add_argument('--assets',type=Path,help='Directory produced by equipment_export')

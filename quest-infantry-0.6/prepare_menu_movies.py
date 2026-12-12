@@ -10,7 +10,7 @@ import argparse,av,hashlib,io,json,struct
 from PIL import Image
 ROOT=Path(__file__).resolve().parent
 parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--game',type=Path,default=Path('C:/BF2 VR PROJECT/Battlefield 2/mods/bf2'))
+parser.add_argument('--game',type=Path,required=True)
 parser.add_argument('--output',type=Path,default=ROOT/'prepared')
 parser.add_argument('--checks',type=Path,default=ROOT/'checks')
 args=parser.parse_args()

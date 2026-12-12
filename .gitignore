@@ -7,6 +7,7 @@ checks/
 prepared/
 prepared-bf2/
 prepared-bf2142/
+prepared-portal/
 reload_audio/
 *.obj
 *.o
@@ -30,12 +31,32 @@ quest-infantry-0.6/flash-runtime/patched.json
 quest-infantry-0.6/reference/ruffle/
 quest-prototype/toolchain/
 
-# Local / private game assets (never commit retail game files)
+# Local / private game assets & keys (never commit retail game files or signing keys)
 *.bfq
 *.bqa
 *.bfh
+*.bfls
+*.bf2142map
 *.qmv
 *.pcm
 *.dds
+*.tga
+*.png
+*.jpg
 *.ogg
 *.wav
+*.bik
+*.swf
+*.dfm
+*.zip
+*.bundledmesh
+*.staticmesh
+*.skinnedmesh
+*.collisionmesh
+*.ske
+*.baf
+*.raw
+*.keystore
+*.jks
+*.pem
+*.key
