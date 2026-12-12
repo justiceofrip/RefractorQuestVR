@@ -41,7 +41,7 @@ target_sources(render_checks_arm64 PRIVATE manual_reload.cpp)
 if(NOT TARGET quest_native_menu)
   message(FATAL_ERROR "Build the original menu runtime with build_flash.py --android first")
 endif()
-target_sources(bf2quest PRIVATE menu_visual.cpp vr_settings_panel.cpp)
+target_sources(bf2quest PRIVATE menu_visual.cpp vr_settings_panel.cpp portal_hub.cpp portal_visual.cpp)
 target_link_libraries(bf2quest PRIVATE quest_native_menu)
 
 if(TARGET bf2quest)

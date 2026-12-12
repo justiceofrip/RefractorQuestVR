@@ -55,10 +55,16 @@ struct Eye{XrSwapchain swap=XR_NULL_HANDLE;uint32_t w=0,h=0;std::vector<XrSwapch
 #include "seated_tracking_reference.h"
 #include "mounted_seat_view.h"
 #include "ground_driver_pose.h"
+#include "portal_hub.h"
+#include "portal_visual.h"
 struct App{
  android_app* android;Scene scene,equipmentScene,flagScene;HeldVisual heldVisual;BodySlots bodySlots;EGLDisplay display=EGL_NO_DISPLAY;EGLContext context=EGL_NO_CONTEXT;EGLSurface surface=EGL_NO_SURFACE;EGLConfig config{};
- enum class Ui { Frontend, Loading, Results, Deployment, Playing };
- Ui ui=Ui::Frontend,returnUi=Ui::Deployment;bool sessionActive=false,hasPlayer=false;
+ enum class Ui { Portal, Frontend, Loading, Results, Deployment, Playing };
+ Ui ui=Ui::Portal,returnUi=Ui::Deployment;bool sessionActive=false,hasPlayer=false;
+ refractor::portal::PortalHub portalHub;
+ refractor::portal::PortalVisual portalVisual;
+ refractor::portal::PortalTheme portalTheme;
+ std::optional<refractor::portal::PortalLaunchRequest> pendingPortalLaunch;
  const LevelChoice* selectedLevel=nullptr;
  std::string baseDirectory;
  float effectsTime=0;
@@ -89,7 +95,7 @@ struct App{
  bool flashMenuActive()const{return ui==Ui::Frontend||ui==Ui::Loading||ui==Ui::Results;}
  void show(Ui next){
   nativeMenu.input(menuClick.release());ui=next;menuPanel.invalidate();
-  if(next!=Ui::Loading)audio.music.select(next==Ui::Frontend&&!sessionActive?"frontend":"");
+  if(next!=Ui::Loading)audio.music.select((next==Ui::Frontend||next==Ui::Portal)&&!sessionActive?"frontend":"");
   if(world){world->pauseWeapon();if(next!=Ui::Deployment)world->originalHud().hideDeployment();}
   audio.silence();grabWasHeld=true;gameplayButtons={};
  }
@@ -115,7 +121,7 @@ struct App{
   XrLoaderInitInfoAndroidKHR loader{XR_TYPE_LOADER_INIT_INFO_ANDROID_KHR};loader.applicationVM=android->activity->vm;loader.applicationContext=android->activity->clazz;XR(initLoader((XrLoaderInitInfoBaseHeaderKHR*)&loader));
   const char* extensions[]={XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME,XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME};
   XrInstanceCreateInfoAndroidKHR ai{XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR};ai.applicationVM=android->activity->vm;ai.applicationActivity=android->activity->clazz;
-  XrInstanceCreateInfo ci{XR_TYPE_INSTANCE_CREATE_INFO};ci.next=&ai;strcpy(ci.applicationInfo.applicationName,"BF2 Quest Infantry Test");ci.applicationInfo.applicationVersion=7;strcpy(ci.applicationInfo.engineName,"OpenBattlefield2-Quest");ci.applicationInfo.apiVersion=XR_MAKE_VERSION(1,0,0);ci.enabledExtensionCount=2;ci.enabledExtensionNames=extensions;XR(xrCreateInstance(&ci,&instance));
+  XrInstanceCreateInfo ci{XR_TYPE_INSTANCE_CREATE_INFO};ci.next=&ai;strcpy(ci.applicationInfo.applicationName,"Refractor VR Portal");ci.applicationInfo.applicationVersion=8;strcpy(ci.applicationInfo.engineName,"OpenBattlefield2-RefractorQuest");ci.applicationInfo.apiVersion=XR_MAKE_VERSION(1,0,0);ci.enabledExtensionCount=2;ci.enabledExtensionNames=extensions;XR(xrCreateInstance(&ci,&instance));
   XrInstanceProperties ip{XR_TYPE_INSTANCE_PROPERTIES};XR(xrGetInstanceProperties(instance,&ip));LOG("OpenXR runtime=%s",ip.runtimeName);
   XrSystemGetInfo si{XR_TYPE_SYSTEM_GET_INFO};si.formFactor=XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;XR(xrGetSystem(instance,&si,&system));
   PFN_xrGetOpenGLESGraphicsRequirementsKHR getReq=nullptr;XR(xrGetInstanceProcAddr(instance,"xrGetOpenGLESGraphicsRequirementsKHR",(PFN_xrVoidFunction*)&getReq));XrGraphicsRequirementsOpenGLESKHR req{XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_ES_KHR};XR(getReq(instance,system,&req));
@@ -131,8 +137,10 @@ struct App{
   createInput();createEyes();
   if(!android->activity->internalDataPath)throw std::runtime_error("Private application data directory unavailable");
   std::string base=android->activity->internalDataPath;
-  questOpenLog(base);LOG("BUILD Quest Standalone 0.7 development");
+  questOpenLog(base);LOG("BUILD Refractor VR Portal 0.8 (BF2 + BF2142 Standalone)");
   baseDirectory=base;setEquipmentArmy("us");
+  portalHub.loadFromDataDirectory(base);
+  portalVisual.initialize(base);
   weaponVisual.initialize(base);
   flagScene.load(base+"/karkand-flags.bfq");flagScene.environment=scene.environment;flagScene.equipmentOptions(videoOptions);
   friendlyVisual.load(base,2);friendlyVisual.setEnvironment(scene.environment);
@@ -525,6 +533,24 @@ struct App{
    if(vrSettings.active()){
     vrSettings.input(menuCursor,triggerValue,pointerAvailable,inputMillis);
     if(!vrSettings.active()){recenterRequested=blockMenuTrigger=true;fire=reload=mode=jump=false;}
+   }else if(ui==Ui::Portal){
+    const auto action=portalHub.pointer(event);
+    if(action.kind==refractor::portal::PortalActionKind::OpenVrSettings){
+     vrSettings.toggle(world?world->inVehicle():false,world?world->equipment().selectedKit():0,world&&world->encounter().alive(),slotOrigin,inputMillis);
+    }else if(action.kind==refractor::portal::PortalActionKind::OpenClassicBf2Menu){
+     show(Ui::Frontend);
+    }else if(action.kind==refractor::portal::PortalActionKind::LaunchMatch){
+     pendingPortalLaunch=action.launch;
+     if(action.launch.game==refractor::RefractorGame::BF2){
+      if(const auto* found=findPreparedLevel(action.launch.mapFolder)){
+       loadLevel(*found);
+      }
+     }else{
+      LOG("PORTAL launching BF2142 standalone map=%s mode=%s/%d team=%d kit=%d heavy=%d",
+          action.launch.mapFolder.c_str(),action.launch.mode.c_str(),action.launch.size,
+          action.launch.team,action.launch.kitIndex,int(action.launch.heavyArmor));
+     }
+    }
    }else if(flashMenuActive())nativeMenu.input(event);
    else if(ui==Ui::Deployment&&world&&event.pressed){
     world->originalHud().clickDeployment(event.u*1280,event.v*720);
@@ -875,16 +901,31 @@ struct App{
    if(world)scene.map->syncRoundAssets(world->roundAssets(),world->assetRevision(),world->occupiedVehicleIndex(),&world->rotorFrames(),world->occupiedSeat());
    scene.map->setAnimationTime(effectsTime);
   }
+  if(ui==Ui::Portal){
+   portalTheme=portalHub.stepTheme(dt);
+   const auto& px=portalHub.renderCanvas();
+   portalVisual.uploadCanvas(px,refractor::portal::PortalHub::kWidth,refractor::portal::PortalHub::kHeight,portalHub.canvasSerial());
+  }
   if(render)for(int e=0;e<2;e++){
    Eye& eye=eyes[e];uint32_t index=0;XrSwapchainImageAcquireInfo ai{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};XR(xrAcquireSwapchainImage(eye.swap,&ai,&index));
    XrSwapchainImageWaitInfo wait{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};wait.timeout=XR_INFINITE_DURATION;XR(xrWaitSwapchainImage(eye.swap,&wait));
    eye.target.begin(eye.images.at(index).image,videoOptions.aa);
-   glViewport(0,0,eye.w,eye.h);glDisable(GL_SCISSOR_TEST);glDepthMask(GL_TRUE);glClearColor(scene.environment.color[0],scene.environment.color[1],scene.environment.color[2],1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+   glViewport(0,0,eye.w,eye.h);glDisable(GL_SCISSOR_TEST);glDepthMask(GL_TRUE);
+   if(ui==Ui::Portal)glClearColor(portalTheme.skyHorizon[0],portalTheme.skyHorizon[1],portalTheme.skyHorizon[2],1);
+   else glClearColor(scene.environment.color[0],scene.environment.color[1],scene.environment.color[2],1);
+   glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
    const auto trackedEye=worldPose(gunnerEyePose(views[e].pose,head.pose.position,calibration,lockGunnerEye));
    XrVector3f one{1,1,1};XrMatrix4x4f projection;
    XrMatrix4x4f_CreateProjectionFov(&projection,GRAPHICS_OPENGL_ES,views[e].fov,.05f,scene.environment.viewDistance);
    const auto camera=firingEyeView(trackedEye,trackedHead,projection,cameraKick);
    const auto& vp=camera.scene;const auto& worldEye=camera.eye;
+   if(ui==Ui::Portal){
+    XrMatrix4x4f localModel,localView,localVP;XrMatrix4x4f_CreateTranslationRotationScale(&localModel,&views[e].pose.position,&views[e].pose.orientation,&one);XrMatrix4x4f_InvertRigidBody(&localView,&localModel);XrMatrix4x4f_Multiply(&localVP,&projection,&localView);
+    portalVisual.draw(localVP,portalTheme,effectsTime,menuPanel,vrSettings.active()?MenuHit{}:menuCursor);
+    eye.target.resolve();glFlush();XrSwapchainImageReleaseInfo release{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};XR(xrReleaseSwapchainImage(eye.swap,&release));
+    auto& p=projectionViews[e];p.pose=views[e].pose;p.fov=views[e].fov;p.subImage.swapchain=eye.swap;p.subImage.imageRect={{0,0},{(int32_t)eye.w,(int32_t)eye.h}};p.subImage.imageArrayIndex=0;
+    continue;
+   }
    if(scene.map)scene.drawMap(vp,worldEye.position,true,world?&world->jetSurfacePoses():nullptr);
    if(scene.map)scene.map->drawGrowth(vp,worldEye.position,scene.environment);
    if(world&&!menuActive()&&world->encounter().alive()&&!world->inVehicle()){
